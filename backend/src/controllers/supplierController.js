@@ -9,9 +9,15 @@ export const getSuppliers = async (req, res) => {
     
     const where = {};
     if (umkmId) {
-      where.umkmId = Number(umkmId);
+      where.OR = [
+        { umkmId: Number(umkmId) },
+        { umkmId: null }
+      ];
     } else if (userRole === 'PEMILIK' && req.user?.umkmId) {
-      where.umkmId = req.user.umkmId;
+      where.OR = [
+        { umkmId: req.user.umkmId },
+        { umkmId: null }
+      ];
     }
 
     const suppliers = await prisma.supplier.findMany({
@@ -51,11 +57,20 @@ export const createSupplier = async (req, res) => {
   try {
     const targetUmkmId = umkmId ? Number(umkmId) : (req.user?.umkmId || null);
 
+    let validUmkmId = null;
+    if (targetUmkmId) {
+      const umkmExists = await prisma.umkm.findUnique({ where: { id: targetUmkmId } });
+      if (umkmExists) {
+        validUmkmId = targetUmkmId;
+      } else if (req.user?.umkmId) {
+        const userUmkmExists = await prisma.umkm.findUnique({ where: { id: req.user.umkmId } });
+        if (userUmkmExists) validUmkmId = req.user.umkmId;
+      }
+    }
+
     let supCode = code;
     if (!supCode) {
-      const count = await prisma.supplier.count({
-        where: targetUmkmId ? { umkmId: targetUmkmId } : {}
-      });
+      const count = await prisma.supplier.count();
       supCode = `SUP-${String(count + 1).padStart(3, '0')}`;
     }
 
@@ -72,7 +87,7 @@ export const createSupplier = async (req, res) => {
         email: email || null,
         notes: notes || null,
         categories: catString,
-        umkmId: targetUmkmId
+        umkmId: validUmkmId
       }
     });
 
@@ -85,7 +100,7 @@ export const createSupplier = async (req, res) => {
     });
   } catch (error) {
     console.error('createSupplier error:', error);
-    return res.status(500).json({ success: false, message: 'Gagal menambahkan supplier.' });
+    return res.status(500).json({ success: false, message: error.message || 'Gagal menambahkan supplier.' });
   }
 };
 
@@ -99,18 +114,35 @@ export const updateSupplier = async (req, res) => {
 
     const targetId = Number(id);
 
+    let validUmkmId = undefined;
+    if (umkmId !== undefined) {
+      if (umkmId === null) {
+        validUmkmId = null;
+      } else {
+        const umkmExists = await prisma.umkm.findUnique({ where: { id: Number(umkmId) } });
+        if (umkmExists) {
+          validUmkmId = Number(umkmId);
+        }
+      }
+    }
+
+    const updateData = {
+      code,
+      name,
+      address: address || null,
+      phone: phone || null,
+      email: email || null,
+      notes: notes || null,
+      categories: catString,
+    };
+
+    if (validUmkmId !== undefined) {
+      updateData.umkmId = validUmkmId;
+    }
+
     const updated = await prisma.supplier.update({
       where: { id: targetId },
-      data: {
-        code,
-        name,
-        address: address || null,
-        phone: phone || null,
-        email: email || null,
-        notes: notes || null,
-        categories: catString,
-        ...(umkmId && { umkmId: Number(umkmId) })
-      }
+      data: updateData
     });
 
     let categoriesList = Array.isArray(categories) ? categories : [];
@@ -122,7 +154,7 @@ export const updateSupplier = async (req, res) => {
     });
   } catch (error) {
     console.error('updateSupplier error:', error);
-    return res.status(500).json({ success: false, message: 'Gagal memperbarui supplier.' });
+    return res.status(500).json({ success: false, message: error.message || 'Gagal memperbarui supplier.' });
   }
 };
 
