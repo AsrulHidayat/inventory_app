@@ -1,10 +1,10 @@
-# 📦 Sistem Informasi Persediaan & Peramalan Bahan Baku UMKM Gowa
+# Sistem Informasi Persediaan & Peramalan Bahan Baku UMKM Gowa
 
 Aplikasi manajemen persediaan (*inventory*) dan peramalan (*forecasting*) kebutuhan bahan baku berbasis web untuk UMKM Toko Kue di Kabupaten Gowa. Sistem ini dibangun dengan arsitektur **Full-Stack JavaScript** terpisah (*decoupled backend & frontend*).
 
 ---
 
-## 🛠️ Teknologi yang Digunakan
+## Teknologi yang Digunakan
 
 ### **Backend**
 * **Node.js** & **Express.js** — RESTful API Framework
@@ -22,21 +22,21 @@ Aplikasi manajemen persediaan (*inventory*) dan peramalan (*forecasting*) kebutu
 
 ---
 
-## 📋 Prasyarat Sistem (*Prerequisites*)
+## Prasyarat Sistem (*Prerequisites*)
 
 Sebelum memulai instalasi, pastikan laptop Anda sudah terpasang perangkat lunak berikut:
 
 1. **Node.js** (Versi 18.x atau yang lebih baru) & **npm**  
-   👉 [Unduh Node.js di sini](https://nodejs.org/) *(Pilih versi LTS)*
+   [Unduh Node.js di sini](https://nodejs.org/) *(Pilih versi LTS)*
 2. **Database MySQL** (Bisa melalui **XAMPP**, **Laragon**, atau **MySQL Community Server**)  
-   👉 [Unduh XAMPP](https://www.apachefriends.org/) atau [Unduh Laragon](https://laragon.org/)
+   [Unduh XAMPP](https://www.apachefriends.org/) atau [Unduh Laragon](https://laragon.org/)
 3. **Git** *(Opsional, untuk clone repository)*  
-   👉 [Unduh Git](https://git-scm.com/)
+   [Unduh Git](https://git-scm.com/)
 4. **Web Browser Modern** (Google Chrome, Microsoft Edge, atau Mozilla Firefox)
 
 ---
 
-## 🚀 Panduan Instalasi Langkah demi Langkah (*Step-by-Step*)
+## Panduan Instalasi Langkah demi Langkah (*Step-by-Step*)
 
 Ikuti langkah-langkah mudah di bawah ini untuk menjalankan aplikasi secara lokal di laptop Anda:
 
@@ -49,7 +49,7 @@ git clone https://github.com/AsrulHidayat/inventory_app.git
 cd inventory_app
 ```
 
-> 💡 *Jika mengunduh file berupa `.zip`, ekstrak folder project tersebut lalu buka terminal di dalam folder `inventory_app`.*
+> *Jika mengunduh file berupa `.zip`, ekstrak folder project tersebut lalu buka terminal di dalam folder `inventory_app`.*
 
 ---
 
@@ -122,7 +122,7 @@ cd inventory_app
    npm run dev
    ```
    Jika berhasil, terminal akan menampilkan pesan:
-   `🚀 Server running on port 5000`
+   `Server running on port 5000`
 
 ---
 
@@ -151,7 +151,7 @@ cd inventory_app
 ### **Langkah 5: Akses Aplikasi & Akun Login**
 
 Buka browser Anda dan akses alamat berikut:
-👉 **[http://localhost:5173](http://localhost:5173)**
+**[http://localhost:5173](http://localhost:5173)**
 
 Gunakan salah satu akun bawaan dari *Database Seeder* di bawah ini untuk mencoba sistem:
 
@@ -164,7 +164,7 @@ Gunakan salah satu akun bawaan dari *Database Seeder* di bawah ini untuk mencoba
 
 ---
 
-## 📂 Struktur Folder Proyek
+## Struktur Folder Proyek
 
 ```text
 inventory_app/
@@ -195,7 +195,7 @@ inventory_app/
 
 ---
 
-## ❓ Kendala & Solusi (*Troubleshooting*)
+## Kendala & Solusi (*Troubleshooting*)
 
 ### 1. **Error: `P1001: Can't reach database server`**
 * **Penyebab:** Service MySQL belum dinyalakan atau port/password MySQL tidak cocok.
