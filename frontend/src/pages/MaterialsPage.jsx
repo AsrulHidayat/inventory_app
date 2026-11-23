@@ -230,12 +230,14 @@ export default function MaterialsPage() {
       if (editingMaterial) {
         const res = await api.put(`/materials/${editingMaterial.id}`, payload);
         if (res.data?.success) {
+          window.dispatchEvent(new CustomEvent('stockUpdated'));
           Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Data bahan baku berhasil diperbarui!', timer: 1500, showConfirmButton: false });
           fetchMaterials();
         }
       } else {
         const res = await api.post('/materials', payload);
         if (res.data?.success) {
+          window.dispatchEvent(new CustomEvent('stockUpdated'));
           Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Bahan baku baru berhasil ditambahkan!', timer: 1500, showConfirmButton: false });
           fetchMaterials();
         }
@@ -262,6 +264,7 @@ export default function MaterialsPage() {
         try {
           const res = await api.delete(`/materials/${id}`);
           if (res.data?.success) {
+            window.dispatchEvent(new CustomEvent('stockUpdated'));
             Swal.fire('Terhapus!', 'Data bahan baku telah terhapus dari database.', 'success');
             fetchMaterials();
           }

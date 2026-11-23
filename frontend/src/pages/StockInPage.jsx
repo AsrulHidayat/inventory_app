@@ -104,6 +104,7 @@ export default function StockInPage() {
 
       const res = await api.post('/transactions/in', payload);
       if (res.data?.success) {
+        window.dispatchEvent(new CustomEvent('stockUpdated'));
         Swal.fire({
           icon: 'success',
           title: 'Barang Masuk Berhasil!',
@@ -135,6 +136,7 @@ export default function StockInPage() {
         try {
           const apiRes = await api.delete(`/transactions/in/${id}`);
           if (apiRes.data?.success) {
+            window.dispatchEvent(new CustomEvent('stockUpdated'));
             Swal.fire('Terhapus!', 'Transaksi berhasil dihapus dari database.', 'success');
             fetchStockIns();
             fetchMaterialsAndSuppliers();

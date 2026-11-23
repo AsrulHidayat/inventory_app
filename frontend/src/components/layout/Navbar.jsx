@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Menu, Sun, Moon, Bell, Search, LogOut, CheckCheck, AlertTriangle, MapPin } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTour } from '../../context/TourContext';
@@ -10,6 +11,7 @@ export default function Navbar({ onToggleSidebar }) {
   const { isDark, toggleTheme } = useTheme();
   const { user, logout, activeUmkmId } = useAuth();
   const { startTour, hasSeenTour } = useTour();
+  const location = useLocation();
   const [showNotif, setShowNotif] = useState(false);
   const [notifications, setNotifications] = useState([]);
 
@@ -47,7 +49,29 @@ export default function Navbar({ onToggleSidebar }) {
 
   useEffect(() => {
     fetchNotifications();
+
+    // Auto-refresh berkala (polling setiap 15 detik) agar status stok selalu sinkron
+    const interval = setInterval(fetchNotifications, 15000);
+
+    // Refresh saat window browser aktif kembali
+    const handleFocus = () => fetchNotifications();
+    window.addEventListener('focus', handleFocus);
+
+    // Refresh langsung saat ada transaksi stok (Barang Masuk / Keluar / Edit Bahan)
+    const handleStockUpdate = () => fetchNotifications();
+    window.addEventListener('stockUpdated', handleStockUpdate);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('stockUpdated', handleStockUpdate);
+    };
   }, [activeUmkmId]);
+
+  // Refresh notifikasi setiap kali berpindah halaman
+  useEffect(() => {
+    fetchNotifications();
+  }, [location.pathname]);
 
   const unreadCount = notifications.filter(n => !n.isRead).length;
 

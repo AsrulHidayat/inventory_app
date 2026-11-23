@@ -66,6 +66,14 @@ export default function DashboardPage() {
     };
 
     fetchDashboardData();
+
+    // Listener pembaruan stok realtime
+    const handleStockUpdate = () => fetchDashboardData();
+    window.addEventListener('stockUpdated', handleStockUpdate);
+
+    return () => {
+      window.removeEventListener('stockUpdated', handleStockUpdate);
+    };
   }, [activeUmkmId]);
 
   const filteredMaterials = materials;

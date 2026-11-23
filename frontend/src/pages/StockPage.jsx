@@ -29,6 +29,13 @@ export default function StockPage() {
     };
 
     fetchMaterials();
+
+    const handleStockUpdate = () => fetchMaterials();
+    window.addEventListener('stockUpdated', handleStockUpdate);
+
+    return () => {
+      window.removeEventListener('stockUpdated', handleStockUpdate);
+    };
   }, [activeUmkmId]);
 
   const filteredMaterials = materials.filter(m => {
