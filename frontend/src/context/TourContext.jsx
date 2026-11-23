@@ -7,7 +7,7 @@ export const TOUR_STEPS = [
   {
     id: 'welcome',
     target: null, // Modal penuh — tidak ada target elemen
-    title: '👋 Selamat Datang di Sistem Inventaris!',
+    title: 'Selamat Datang di Sistem Inventaris!',
     description:
       'Tur singkat ini akan memandu Anda mengenal fitur-fitur utama aplikasi. Ikuti setiap langkah untuk memahami cara mengelola stok bahan baku UMKM Toko Kue Anda.',
     placement: 'center',
@@ -16,7 +16,7 @@ export const TOUR_STEPS = [
   {
     id: 'sidebar-menu',
     target: '#sidebar-menu-utama',
-    title: '📋 Menu Navigasi Utama',
+    title: 'Menu Navigasi Utama',
     description:
       'Ini adalah menu navigasi utama. Dari sini Anda dapat mengakses semua fitur: Dashboard, Master Bahan Baku, Status Stok, Barang Masuk/Keluar, hingga Peramalan SMA.',
     placement: 'right',
@@ -25,7 +25,7 @@ export const TOUR_STEPS = [
   {
     id: 'dashboard-stats',
     target: '#dashboard-stat-cards',
-    title: '📊 Kartu Ringkasan Stok',
+    title: 'Kartu Ringkasan Stok',
     description:
       'Kartu-kartu ini menampilkan ringkasan kondisi stok secara real-time: jumlah jenis bahan, total unit, bahan hampir habis, dan bahan yang sudah habis.',
     placement: 'bottom',
@@ -34,7 +34,7 @@ export const TOUR_STEPS = [
   {
     id: 'dashboard-chart',
     target: '#dashboard-charts',
-    title: '📈 Grafik Pergerakan Stok',
+    title: 'Grafik Pergerakan Stok',
     description:
       'Grafik ini memperlihatkan tren barang masuk vs keluar per bulan, dan pola penggunaan bahan baku utama per minggu. Sangat berguna untuk analisis.',
     placement: 'top',
@@ -43,7 +43,7 @@ export const TOUR_STEPS = [
   {
     id: 'low-stock-alert',
     target: '#dashboard-low-stock',
-    title: '⚠️ Peringatan Stok Kritis',
+    title: 'Peringatan Stok Kritis',
     description:
       'Tabel ini menampilkan daftar bahan baku yang stoknya di bawah batas minimal. Klik "Hitung Restok" untuk langsung menghitung kebutuhan pengadaan dengan SMA.',
     placement: 'top',
@@ -52,7 +52,7 @@ export const TOUR_STEPS = [
   {
     id: 'forecasting-widget',
     target: '#dashboard-forecast-widget',
-    title: '🤖 Widget Peramalan SMA',
+    title: 'Widget Peramalan SMA',
     description:
       'Panel ini menampilkan rekomendasi pemesanan menggunakan metode Single Moving Average (n=3). Klik "Order" untuk langsung ke modul peramalan lengkap.',
     placement: 'left',
@@ -61,7 +61,7 @@ export const TOUR_STEPS = [
   {
     id: 'nav-stockin',
     target: '#nav-stock-in',
-    title: '📦 Catat Barang Masuk',
+    title: 'Catat Barang Masuk',
     description:
       'Menu "Barang Masuk" digunakan untuk mencatat setiap pengiriman bahan baku dari supplier. Stok akan otomatis bertambah setelah transaksi disimpan.',
     placement: 'right',
@@ -70,7 +70,7 @@ export const TOUR_STEPS = [
   {
     id: 'nav-stockout',
     target: '#nav-stock-out',
-    title: '🏭 Catat Barang Keluar',
+    title: 'Catat Barang Keluar',
     description:
       'Menu "Barang Keluar" digunakan untuk mencatat pemakaian bahan baku dalam produksi. Data ini juga menjadi dasar perhitungan peramalan SMA.',
     placement: 'right',
@@ -79,7 +79,7 @@ export const TOUR_STEPS = [
   {
     id: 'nav-forecast',
     target: '#nav-forecasting',
-    title: '🔮 Forecasting SMA (AI)',
+    title: 'Forecasting SMA (AI)',
     description:
       'Fitur unggulan! Sistem menggunakan metode Single Moving Average untuk meramalkan kebutuhan bahan baku periode berikutnya berdasarkan histori pemakaian.',
     placement: 'right',
@@ -88,7 +88,7 @@ export const TOUR_STEPS = [
   {
     id: 'finish',
     target: null,
-    title: '🎉 Tur Selesai!',
+    title: 'Tur Selesai!',
     description:
       'Selamat! Anda sudah mengenal semua fitur utama aplikasi. Mulai kelola inventaris Anda sekarang. Jika butuh bantuan, Anda bisa mengulangi tur ini kapan saja melalui tombol "?" di navbar.',
     placement: 'center',
