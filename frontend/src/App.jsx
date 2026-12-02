@@ -14,6 +14,7 @@ import StockInPage from './pages/StockInPage';
 import StockOutPage from './pages/StockOutPage';
 import SuppliersPage from './pages/SuppliersPage';
 import ForecastPage from './pages/ForecastPage';
+import PurchaseOrdersPage from './pages/PurchaseOrdersPage';
 import ReportsPage from './pages/ReportsPage';
 import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
@@ -50,6 +51,7 @@ export default function App() {
                 <Route path="inventory/stock-in" element={<StockInPage />} />
                 <Route path="inventory/stock-out" element={<StockOutPage />} />
                 <Route path="master/suppliers" element={<SuppliersPage />} />
+                <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
                 <Route path="forecasting" element={<ForecastPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="profile" element={<ProfilePage />} />

@@ -1,0 +1,291 @@
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+// Helper generate nomor PO unik: PO-YYYYMMDD-XXX
+const generatePoNumber = async () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const prefix = `PO-${y}${m}${d}`;
+
+  const countToday = await prisma.purchaseOrder.count({
+    where: {
+      poNumber: { startsWith: prefix }
+    }
+  });
+
+  return `${prefix}-${String(countToday + 1).padStart(3, '0')}`;
+};
+
+// Ambil semua daftar PO (filter umkmId jika ada)
+export const getPurchaseOrders = async (req, res) => {
+  try {
+    const userRole = typeof req.user?.role === 'object' ? req.user.role?.name : req.user?.role;
+    const targetUmkmId = req.query.umkmId ? Number(req.query.umkmId) : (userRole === 'PEMILIK' ? req.user.umkmId : null);
+
+    const where = {};
+    if (targetUmkmId) {
+      where.umkmId = targetUmkmId;
+    }
+    if (req.query.status && req.query.status !== 'ALL') {
+      where.status = req.query.status;
+    }
+
+    const pos = await prisma.purchaseOrder.findMany({
+      where,
+      include: {
+        supplier: true,
+        umkm: true,
+        user: { select: { id: true, name: true, email: true } },
+        items: {
+          include: {
+            material: true
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    return res.json({ success: true, data: pos });
+  } catch (error) {
+    console.error('Error getPurchaseOrders:', error);
+    return res.status(500).json({ success: false, message: 'Gagal mengambil daftar Purchase Order.' });
+  }
+};
+
+// Ambil bahan baku kritis (stok <= minStock) untuk saran restok cepat
+export const getRestockCandidates = async (req, res) => {
+  try {
+    const userRole = typeof req.user?.role === 'object' ? req.user.role?.name : req.user?.role;
+    const targetUmkmId = req.query.umkmId ? Number(req.query.umkmId) : (userRole === 'PEMILIK' ? req.user.umkmId : null);
+
+    const where = {};
+    if (targetUmkmId) {
+      where.umkmId = targetUmkmId;
+    }
+
+    const materials = await prisma.material.findMany({
+      where,
+      include: {
+        supplier: true,
+        umkm: true
+      },
+      orderBy: { currentStock: 'asc' }
+    });
+
+    const criticalMaterials = materials
+      .filter(m => m.currentStock <= m.minStock)
+      .map(m => ({
+        ...m,
+        suggestedQty: Math.max(1, (m.minStock * 2) - m.currentStock)
+      }));
+
+    return res.json({ success: true, data: criticalMaterials });
+  } catch (error) {
+    console.error('Error getRestockCandidates:', error);
+    return res.status(500).json({ success: false, message: 'Gagal mengambil daftar bahan baku kritis.' });
+  }
+};
+
+// Buat PO baru
+export const createPurchaseOrder = async (req, res) => {
+  const { supplierId, umkmId, notes, items, status } = req.body;
+
+  if (!supplierId || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Supplier dan minimal 1 bahan baku wajib dipilih.'
+    });
+  }
+
+  try {
+    const supplier = await prisma.supplier.findUnique({ where: { id: Number(supplierId) } });
+    if (!supplier) {
+      return res.status(404).json({ success: false, message: 'Supplier tidak ditemukan.' });
+    }
+
+    const userRole = typeof req.user?.role === 'object' ? req.user.role?.name : req.user?.role;
+    const resolvedUmkmId = umkmId
+      ? Number(umkmId)
+      : (supplier.umkmId || (userRole === 'PEMILIK' ? req.user.umkmId : null));
+
+    if (!resolvedUmkmId) {
+      return res.status(400).json({ success: false, message: 'UMKM tidak valid untuk pembuatan PO.' });
+    }
+
+    const formattedItems = items.map(item => {
+      const qty = Math.max(1, Number(item.quantity) || 1);
+      const unitPrice = Number(item.unitPrice) || 0;
+      return {
+        materialId: Number(item.materialId),
+        quantity: qty,
+        unitPrice,
+        subtotal: qty * unitPrice
+      };
+    });
+
+    const totalEstimatedCost = formattedItems.reduce((sum, item) => sum + item.subtotal, 0);
+    const poNumber = await generatePoNumber();
+    const initialStatus = status === 'SENT' ? 'SENT' : 'DRAFT';
+
+    const createdPo = await prisma.purchaseOrder.create({
+      data: {
+        poNumber,
+        supplierId: Number(supplierId),
+        umkmId: resolvedUmkmId,
+        userId: req.user.id,
+        status: initialStatus,
+        totalEstimatedCost,
+        notes: notes || '',
+        sentAt: initialStatus === 'SENT' ? new Date() : null,
+        items: {
+          create: formattedItems
+        }
+      },
+      include: {
+        supplier: true,
+        umkm: true,
+        user: { select: { id: true, name: true } },
+        items: { include: { material: true } }
+      }
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Purchase Order ${poNumber} berhasil dibuat.`,
+      data: createdPo
+    });
+  } catch (error) {
+    console.error('Error createPurchaseOrder:', error);
+    return res.status(500).json({ success: false, message: 'Gagal membuat Purchase Order.' });
+  }
+};
+
+// Update status PO (DRAFT -> SENT -> RECEIVED / CANCELLED)
+// Jika RECEIVED, otomatis catat Barang Masuk (StockIn) dan tambah stok bahan baku
+export const updatePurchaseOrderStatus = async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body;
+
+  const allowedStatuses = ['DRAFT', 'SENT', 'RECEIVED', 'CANCELLED'];
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({ success: false, message: 'Status PO tidak valid.' });
+  }
+
+  try {
+    const existingPo = await prisma.purchaseOrder.findUnique({
+      where: { id: Number(id) },
+      include: {
+        supplier: true,
+        items: { include: { material: true } }
+      }
+    });
+
+    if (!existingPo) {
+      return res.status(404).json({ success: false, message: 'Purchase Order tidak ditemukan.' });
+    }
+
+    if (existingPo.status === 'RECEIVED') {
+      return res.status(400).json({ success: false, message: 'PO yang sudah diterima tidak dapat diubah statusnya.' });
+    }
+
+    // Jika status diubah menjadi RECEIVED, lakukan pencatatan StockIn otomatis dalam transaksi
+    if (status === 'RECEIVED') {
+      const baseCount = await prisma.stockIn.count();
+
+      const updatedPo = await prisma.$transaction(async (tx) => {
+        for (let i = 0; i < existingPo.items.length; i++) {
+          const item = existingPo.items[i];
+          const txCode = `IN-PO-${Date.now().toString().slice(-5)}-${String(baseCount + i + 1).padStart(3, '0')}`;
+
+          await tx.stockIn.create({
+            data: {
+              transactionCode: txCode,
+              materialId: item.materialId,
+              supplierId: existingPo.supplierId,
+              quantity: item.quantity,
+              price: item.unitPrice,
+              totalPrice: item.subtotal,
+              date: new Date(),
+              notes: `Penerimaan PO ${existingPo.poNumber} dari ${existingPo.supplier?.name || 'Supplier'}`,
+              userId: req.user.id
+            }
+          });
+
+          await tx.material.update({
+            where: { id: item.materialId },
+            data: { currentStock: { increment: item.quantity } }
+          });
+        }
+
+        return tx.purchaseOrder.update({
+          where: { id: Number(id) },
+          data: {
+            status: 'RECEIVED',
+            receivedAt: new Date()
+          },
+          include: {
+            supplier: true,
+            umkm: true,
+            user: { select: { id: true, name: true } },
+            items: { include: { material: true } }
+          }
+        });
+      });
+
+      return res.json({
+        success: true,
+        message: `PO ${existingPo.poNumber} diterima! Stok bahan baku dan transaksi Barang Masuk otomatis diperbarui.`,
+        data: updatedPo
+      });
+    }
+
+    const updateData = { status };
+    if (status === 'SENT' && !existingPo.sentAt) {
+      updateData.sentAt = new Date();
+    }
+
+    const updatedPo = await prisma.purchaseOrder.update({
+      where: { id: Number(id) },
+      data: updateData,
+      include: {
+        supplier: true,
+        umkm: true,
+        user: { select: { id: true, name: true } },
+        items: { include: { material: true } }
+      }
+    });
+
+    return res.json({
+      success: true,
+      message: `Status PO ${existingPo.poNumber} berhasil diperbarui menjadi ${status}.`,
+      data: updatedPo
+    });
+  } catch (error) {
+    console.error('Error updatePurchaseOrderStatus:', error);
+    return res.status(500).json({ success: false, message: 'Gagal memperbarui status Purchase Order.' });
+  }
+};
+
+// Hapus PO
+export const deletePurchaseOrder = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const existingPo = await prisma.purchaseOrder.findUnique({ where: { id: Number(id) } });
+    if (!existingPo) {
+      return res.status(404).json({ success: false, message: 'Purchase Order tidak ditemukan.' });
+    }
+
+    await prisma.purchaseOrder.delete({ where: { id: Number(id) } });
+
+    return res.json({
+      success: true,
+      message: `Purchase Order ${existingPo.poNumber} berhasil dihapus.`
+    });
+  } catch (error) {
+    console.error('Error deletePurchaseOrder:', error);
+    return res.status(500).json({ success: false, message: 'Gagal menghapus Purchase Order.' });
+  }
+};

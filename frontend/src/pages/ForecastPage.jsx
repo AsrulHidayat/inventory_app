@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   TrendingUp, 
   Calculator, 
@@ -39,6 +39,7 @@ const CustomChartTooltip = ({ active, payload, label }) => {
 
 export default function ForecastPage() {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { activeUmkmId } = useAuth();
 
   const [materials, setMaterials] = useState([]);
@@ -333,6 +334,13 @@ export default function ForecastPage() {
                     </div>
                   </div>
                 </div>
+
+                <button
+                  onClick={() => navigate(`/purchase-orders?materialId=${selectedMaterial.id}&qty=${result.suggestedOrder || 1}`)}
+                  className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 mt-2"
+                >
+                  <ShoppingBag className="w-4 h-4" /> Buat PO Restok ke Supplier
+                </button>
               </div>
             </div>
           </div>

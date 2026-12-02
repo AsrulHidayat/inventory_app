@@ -9,6 +9,7 @@ import {
   Users, 
   TrendingUp, 
   FileText, 
+  ClipboardList,
   Settings, 
   User, 
   Store
@@ -31,6 +32,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
     { label: 'Barang Masuk', path: '/inventory/stock-in', icon: ArrowDownLeft, navId: 'nav-stock-in' },
     { label: 'Barang Keluar', path: '/inventory/stock-out', icon: ArrowUpRight, navId: 'nav-stock-out' },
     { label: 'Status Stok', path: '/inventory/stock', icon: Boxes, navId: 'nav-stock' },
+    { label: 'PO List (Restok)', path: '/purchase-orders', icon: ClipboardList, navId: 'nav-purchase-orders' },
     { label: 'Forecasting SMA', path: '/forecasting', icon: TrendingUp, highlight: true, navId: 'nav-forecasting' },
     { label: 'Laporan Persediaan', path: '/reports', icon: FileText, navId: 'nav-reports' },
   ];

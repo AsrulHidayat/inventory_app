@@ -7,6 +7,7 @@ import authRoutes from './routes/authRoutes.js';
 import materialRoutes from './routes/materialRoutes.js';
 import supplierRoutes from './routes/supplierRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
+import purchaseOrderRoutes from './routes/purchaseOrderRoutes.js';
 import { forecastRouter, reportRouter, umkmRouter, notificationRouter } from './routes/otherRoutes.js';
 
 dotenv.config();
@@ -34,6 +35,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/materials', materialRoutes);
 app.use('/api/suppliers', supplierRoutes);
 app.use('/api/transactions', transactionRoutes);
+app.use('/api/purchase-orders', purchaseOrderRoutes);
 app.use('/api/forecast', forecastRouter);
 app.use('/api/reports', reportRouter);
 app.use('/api/umkms', umkmRouter);

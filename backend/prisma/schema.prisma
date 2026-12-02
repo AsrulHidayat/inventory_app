@@ -14,67 +14,71 @@ model Role {
 }
 
 model Umkm {
-  id        Int        @id @default(autoincrement())
-  name      String     // "Toko Kue HR", "Cireng Helda", "Risol Mayo Nanda"
-  logo      String?
-  address   String?
-  phone     String?
-  users     User[]
-  materials Material[]
-  suppliers Supplier[]
+  id             Int             @id @default(autoincrement())
+  name           String          // "Toko Kue HR", "Cireng Helda", "Risol Mayo Nanda"
+  logo           String?
+  address        String?
+  phone          String?
+  users          User[]
+  materials      Material[]
+  suppliers      Supplier[]
+  purchaseOrders PurchaseOrder[]
 }
 
 model User {
-  id            Int            @id @default(autoincrement())
-  name          String
-  email         String         @unique
-  password      String
-  photo         String?
-  roleId        Int
-  role          Role           @relation(fields: [roleId], references: [id])
-  umkmId        Int?
-  umkm          Umkm?          @relation(fields: [umkmId], references: [id])
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  stockIns      StockIn[]
-  stockOuts     StockOut[]
-  notifications Notification[]
-  activityLogs  ActivityLog[]
+  id             Int             @id @default(autoincrement())
+  name           String
+  email          String          @unique
+  password       String
+  photo          String?
+  roleId         Int
+  role           Role            @relation(fields: [roleId], references: [id])
+  umkmId         Int?
+  umkm           Umkm?           @relation(fields: [umkmId], references: [id])
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  stockIns       StockIn[]
+  stockOuts      StockOut[]
+  notifications  Notification[]
+  activityLogs   ActivityLog[]
+  purchaseOrders PurchaseOrder[]
 }
 
 model Supplier {
-  id         Int        @id @default(autoincrement())
-  code       String
-  name       String
-  address    String?
-  phone      String?
-  email      String?
-  notes      String?
-  categories String?    // e.g. JSON array or comma-separated string ["Tepung", "Dairy & Lemak"]
-  umkmId     Int?
-  umkm       Umkm?      @relation(fields: [umkmId], references: [id], onDelete: Cascade)
-  materials  Material[]
-  stockIns   StockIn[]
+  id             Int             @id @default(autoincrement())
+  code           String
+  name           String
+  address        String?
+  phone          String?
+  email          String?
+  notes          String?
+  categories     String?         // e.g. JSON array or comma-separated string ["Tepung", "Dairy & Lemak"]
+  umkmId         Int?
+  umkm           Umkm?           @relation(fields: [umkmId], references: [id], onDelete: Cascade)
+  materials      Material[]
+  stockIns       StockIn[]
+  purchaseOrders PurchaseOrder[]
 }
 
 model Material {
-  id           Int        @id @default(autoincrement())
-  code         String     @unique
-  name         String
-  category     String     // e.g. "Tepung", "Dairy & Lemak", "Minyak & Bumbu", "Isian & Toping"
-  unit         String     // e.g. "Kg", "Liter", "Pcs", "Bungkus", "Kaleng"
-  minStock     Int        @default(10)
-  price        Float
-  currentStock Int        @default(0)
-  supplierId   Int?
-  supplier     Supplier?  @relation(fields: [supplierId], references: [id])
-  umkmId       Int
-  umkm         Umkm       @relation(fields: [umkmId], references: [id])
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  stockIns     StockIn[]
-  stockOuts    StockOut[]
-  forecasts    Forecast[]
+  id                 Int                 @id @default(autoincrement())
+  code               String              @unique
+  name               String
+  category           String              // e.g. "Tepung", "Dairy & Lemak", "Minyak & Bumbu", "Isian & Toping"
+  unit               String              // e.g. "Kg", "Liter", "Pcs", "Bungkus", "Kaleng"
+  minStock           Int                 @default(10)
+  price              Float
+  currentStock       Int                 @default(0)
+  supplierId         Int?
+  supplier           Supplier?           @relation(fields: [supplierId], references: [id])
+  umkmId             Int
+  umkm               Umkm                @relation(fields: [umkmId], references: [id])
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  stockIns           StockIn[]
+  stockOuts          StockOut[]
+  forecasts          Forecast[]
+  purchaseOrderItems PurchaseOrderItem[]
 }
 
 model StockIn {
@@ -135,4 +139,35 @@ model ActivityLog {
   action      String
   description String
   createdAt   DateTime @default(now())
+}
+
+model PurchaseOrder {
+  id                 Int                 @id @default(autoincrement())
+  poNumber           String              @unique
+  supplierId         Int
+  supplier           Supplier            @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  umkmId             Int
+  umkm               Umkm                @relation(fields: [umkmId], references: [id], onDelete: Cascade)
+  userId             Int
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status             String              @default("DRAFT") // "DRAFT", "SENT", "RECEIVED", "CANCELLED"
+  totalEstimatedCost Float               @default(0)
+  notes              String?             @db.Text
+  orderDate          DateTime            @default(now())
+  sentAt             DateTime?
+  receivedAt         DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  items              PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  materialId      Int
+  material        Material      @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  quantity        Int
+  unitPrice       Float
+  subtotal        Float
 }
