@@ -22,39 +22,75 @@ export const calculateForecast = async (req, res) => {
 
     const n = Number(periodN) || 3;
 
-    // Ambil histori pengeluaran barang (StockOut) 6 bulan / 6 periode terakhir
+    // Helper untuk mendapatkan tanggal Senin (awal minggu) dari suatu tanggal
+    const getWeekStart = (dateInput) => {
+      const d = new Date(dateInput);
+      d.setHours(0, 0, 0, 0);
+      const day = d.getDay(); // 0 = Minggu, 1 = Senin, ...
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      return d;
+    };
+
+    const formatDateKey = (d) => {
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    const monthsName = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const formatWeekLabel = (weekStartKey) => {
+      const [year, month, day] = weekStartKey.split('-').map(Number);
+      const start = new Date(year, month - 1, day);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 6);
+
+      const startDay = start.getDate();
+      const startMonth = monthsName[start.getMonth()];
+      const endDay = end.getDate();
+      const endMonth = monthsName[end.getMonth()];
+
+      if (start.getMonth() === end.getMonth()) {
+        return `${startDay}-${endDay} ${endMonth}`;
+      }
+      return `${startDay} ${startMonth}-${endDay} ${endMonth}`;
+    };
+
+    // Ambil histori pengeluaran barang (StockOut)
     const stockOuts = await prisma.stockOut.findMany({
       where: { materialId: Number(materialId) },
       orderBy: { date: 'asc' },
     });
 
-    // Kelompokkan pemakaian berdasarkan bulan
-    const monthlyUsage = {};
+    // Kelompokkan pemakaian berdasarkan minggu (Senin - Minggu)
+    const weeklyUsage = {};
     stockOuts.forEach(item => {
-      const d = new Date(item.date);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      monthlyUsage[key] = (monthlyUsage[key] || 0) + item.quantity;
+      const weekStart = getWeekStart(item.date);
+      const key = formatDateKey(weekStart);
+      weeklyUsage[key] = (weeklyUsage[key] || 0) + item.quantity;
     });
 
-    let keys = Object.keys(monthlyUsage);
+    let keys = Object.keys(weeklyUsage).sort();
 
-    // Jika histori transaksi belum cukup 6 bulan, buatkan sampel histori logis berbasis data saat ini agar user dapat langsung mensimulasikan peramalan SMA
+    // Jika histori transaksi belum cukup 3 minggu, buatkan sampel histori 6 minggu terakhir berbasis data saat ini agar user dapat langsung mensimulasikan peramalan SMA
     if (keys.length < 3) {
-      const now = new Date();
+      const currentWeekStart = getWeekStart(new Date());
       for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        if (!monthlyUsage[k]) {
-          // Buat sampel variasi logis diseputar minStock & pemakaian normal
+        const d = new Date(currentWeekStart);
+        d.setDate(currentWeekStart.getDate() - i * 7);
+        const k = formatDateKey(d);
+        if (!weeklyUsage[k]) {
+          // Buat sampel variasi logis diseputar minStock & pemakaian normal mingguan
           const base = Math.max(10, material.minStock * 1.5);
           const variation = Math.floor(Math.sin(i + material.id) * 8);
-          monthlyUsage[k] = Math.max(5, Math.round(base + variation));
+          weeklyUsage[k] = Math.max(5, Math.round(base + variation));
         }
       }
-      keys = Object.keys(monthlyUsage).sort();
+      keys = Object.keys(weeklyUsage).sort();
     }
 
-    const historicalValues = keys.map(k => monthlyUsage[k]);
+    const historicalValues = keys.map(k => weeklyUsage[k]);
 
     // Hitung SMA
     const forecastResultObj = calculateSingleMovingAverage(
@@ -65,10 +101,8 @@ export const calculateForecast = async (req, res) => {
     );
 
     // Format data untuk Recharts Chart
-    const monthsName = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     const chartData = keys.map((key, idx) => {
-      const [year, month] = key.split('-');
-      const label = `${monthsName[parseInt(month) - 1]} ${year}`;
+      const label = formatWeekLabel(key);
 
       let dynamicForecast = null;
       if (idx > 0) {
@@ -85,10 +119,12 @@ export const calculateForecast = async (req, res) => {
       };
     });
 
-    // Tambahkan titik periode depan yang diprediksi
-    const nextDate = new Date();
-    nextDate.setMonth(nextDate.getMonth() + 1);
-    const nextLabel = `Prediksi (${monthsName[nextDate.getMonth()]} ${nextDate.getFullYear()})`;
+    // Tambahkan titik minggu depan yang diprediksi
+    const lastWeekKey = keys[keys.length - 1];
+    const [ly, lm, ld] = lastWeekKey.split('-').map(Number);
+    const nextWeekDate = new Date(ly, lm - 1, ld);
+    nextWeekDate.setDate(nextWeekDate.getDate() + 7);
+    const nextLabel = `Prediksi (${formatWeekLabel(formatDateKey(nextWeekDate))})`;
 
     chartData.push({
       periode: nextLabel,
@@ -97,11 +133,10 @@ export const calculateForecast = async (req, res) => {
       isPrediction: true
     });
 
-    // Rincian n periode terakhir untuk penjelasan transparan
+    // Rincian n minggu terakhir untuk penjelasan transparan
     const lastNKeys = keys.slice(keys.length - Math.min(n, keys.length));
     const lastNPeriods = lastNKeys.map((k, idx) => {
-      const [year, month] = k.split('-');
-      const label = `${monthsName[parseInt(month) - 1]} ${year}`;
+      const label = formatWeekLabel(k);
       const val = historicalValues[keys.length - lastNKeys.length + idx];
       return { label, value: val };
     });

@@ -141,9 +141,9 @@ export default function ForecastPage() {
               onChange={(e) => setPeriodN(Number(e.target.value))}
               className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 shadow-sm focus:ring-2 focus:ring-amber-500 focus:outline-none transition-all"
             >
-              <option value={3}>n = 3 Periode (Direkomendasikan)</option>
-              <option value={4}>n = 4 Periode</option>
-              <option value={5}>n = 5 Periode</option>
+              <option value={3}>n = 3 Minggu (Direkomendasikan)</option>
+              <option value={4}>n = 4 Minggu</option>
+              <option value={5}>n = 5 Minggu</option>
             </select>
           </div>
 
@@ -171,9 +171,9 @@ export default function ForecastPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                    Grafik Tren Pemakaian Historis vs Hasil Prediksi SMA
+                    Grafik Tren Pemakaian Mingguan vs Hasil Prediksi SMA
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Periode moving average n = {periodN}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Periode moving average n = {periodN} minggu</p>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-xs border border-amber-500/30">
                   {result.forecastResult} {selectedMaterial.unit}
@@ -227,7 +227,7 @@ export default function ForecastPage() {
 
               <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 <p>
-                  Metode <strong>Single Moving Average (n={periodN})</strong> meramalkan kebutuhan bulan depan berdasarkan <strong>rata-rata pemakaian {periodN} periode (bulan) terakhir</strong>:
+                  Metode <strong>Single Moving Average (n={periodN})</strong> meramalkan kebutuhan minggu depan berdasarkan <strong>rata-rata pemakaian {periodN} periode (minggu) terakhir</strong>:
                 </p>
 
                 {/* Display Last N Periods List */}
@@ -270,7 +270,7 @@ export default function ForecastPage() {
               </div>
 
               <div>
-                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Estimasi Kebutuhan Bulan Depan:</div>
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Estimasi Kebutuhan Minggu Depan:</div>
                 <div className="text-3xl font-black text-amber-600 dark:text-amber-400 mt-1">
                   {result.forecastResult} <span className="text-sm font-normal text-slate-700 dark:text-slate-200">{selectedMaterial.unit}</span>
                 </div>
