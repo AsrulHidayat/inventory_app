@@ -2,69 +2,18 @@
 
 Dokumen ini mencatat setiap pembaruan yang telah dilakukan pada aplikasi **Sistem Informasi Persediaan Bahan Baku (UMKM Toko Kue)** beserta penjelasan teknis mengenai bagaimana masing-masing fitur/program bekerja.
 
----
+- **Tanggal & Waktu**: 2 Desember 2026, 14:42 WITA
 
-## 1. Perbaikan Tampilan Ikon pada Panduan Tur Interaktif (1 Ikon per Langkah)
-
-### File Terkait
-- `frontend/src/context/TourContext.jsx`
-- `frontend/src/components/common/TourOverlay.jsx`
-
-### Apa yang Diubah
-- Menghapus emoji duplikat di dalam properti `title` pada array `TOUR_STEPS` di `frontend/src/context/TourContext.jsx` (misalnya dari `'👋 Selamat Datang di Sistem Inventaris!'` menjadi `'Selamat Datang di Sistem Inventaris!'`).
-
-### Bagaimana Fitur Berjalan
-1. Daftar langkah panduan disimpan di `TOUR_STEPS` (`TourContext.jsx`), di mana setiap objek langkah memiliki properti `icon` (emoji) dan `title` (teks judul).
-2. Komponen `TourTooltip` di `TourOverlay.jsx` merender `<span className="text-xl">{step.icon}</span>` dan `<h3 className="tour-tooltip-title">{step.title}</h3>` secara berdampingan.
-3. Dengan menghapus emoji dari `title`, setiap langkah panduan kini hanya menampilkan **1 ikon** yang berasal dari properti `step.icon`.
-
----
-
-## 2. Sinkronisasi Notifikasi Persediaan & Data Stok Secara Real-Time
+## 1. Perubahan Peramalan (Forecasting) SMA dari Tren Bulanan ke Mingguan
 
 ### File Terkait
-- `frontend/src/components/layout/Navbar.jsx`
-- `frontend/src/pages/StockInPage.jsx`
-- `frontend/src/pages/StockOutPage.jsx`
-- `frontend/src/pages/MaterialsPage.jsx`
-- `frontend/src/pages/DashboardPage.jsx`
-- `frontend/src/pages/StockPage.jsx`
-- `backend/src/controllers/notificationController.js`
 
-### Masalah Sebelumnya
-Sebelumnya, komponen `Navbar` hanya memanggil API `/notifications` satu kali saat pertama kali dimuat (ketika login atau refresh browser) dan saat `activeUmkmId` berubah. Akibatnya, ketika pengguna menambah stok (Barang Masuk) atau mengurangi stok (Barang Keluar), status lonceng notifikasi tidak ikut berubah hingga halaman di-refresh.
-
-### Apa yang Diubah
-1. **Event-Driven Update (`stockUpdated`)**:
-   - Menambahkan `window.dispatchEvent(new CustomEvent('stockUpdated'))` setiap kali transaksi atau data bahan baku berhasil diubah di database:
-     - `StockInPage.jsx`: saat tambah (`POST /transactions/in`) dan hapus (`DELETE /transactions/in/:id`) barang masuk.
-     - `StockOutPage.jsx`: saat tambah (`POST /transactions/out`) dan hapus (`DELETE /transactions/out/:id`) barang keluar.
-     - `MaterialsPage.jsx`: saat tambah (`POST /materials`), ubah (`PUT /materials/:id`), dan hapus (`DELETE /materials/:id`) bahan baku.
-2. **Listener & Auto-Sync di `Navbar.jsx`**:
-   - Mendengarkan event `stockUpdated` untuk langsung memanggil `fetchNotifications()`.
-   - Memanggil `fetchNotifications()` setiap kali berpindah halaman/rute (`location.pathname` via `useLocation()`).
-   - Memanggil `fetchNotifications()` saat tab browser kembali aktif (`window` event `focus`).
-   - Menjalankan *auto-polling* berkala setiap 15 detik (`setInterval(fetchNotifications, 15000)`).
-3. **Listener di `DashboardPage.jsx` & `StockPage.jsx`**:
-   - Kedua halaman juga mendengarkan event `stockUpdated` agar ringkasan stok, tabel stok kritis, dan daftar stok langsung terbarui tanpa refresh.
-
-### Bagaimana Fitur Berjalan
-1. Backend `getNotifications` (`backend/src/controllers/notificationController.js`) membaca data `material` dari database (difilter berdasarkan `umkmId` jika ada) dan mengelompokkan bahan baku bermasalah:
-   - `currentStock === 0` $\rightarrow$ Notifikasi bertipe `DANGER` (*Peringatan Stok HABIS!*).
-   - `currentStock <= minStock` $\rightarrow$ Notifikasi bertipe `WARNING` (*Peringatan Stok Minimal*).
-2. Saat pengguna mencatat **Barang Keluar** sehingga stok turun ke $\le \text{minStock}$, `StockOutPage.jsx` memicu event `stockUpdated`. `Navbar.jsx` langsung mengambil ulang data dari `/notifications` sehingga badge merah dan pesan peringatan muncul seketika.
-3. Sebaliknya, saat pengguna mencatat **Barang Masuk** hingga stok kembali aman ($> \text{minStock}$), event `stockUpdated` memicu `Navbar.jsx` mengambil ulang data terbaru dan peringatan tersebut otomatis hilang.
-
----
-
-## 3. Perubahan Peramalan (Forecasting) SMA dari Tren Bulanan ke Mingguan
-
-### File Terkait
 - `backend/src/controllers/forecastController.js`
 - `backend/src/utils/movingAverage.js`
 - `frontend/src/pages/ForecastPage.jsx`
 
 ### Apa yang Diubah
+
 1. **Backend (`forecastController.js`)**:
    - Mengubah pengelompokan histori `stockOut` dari basis **bulan** (`YYYY-MM`) menjadi basis **minggu kalender (Senin–Minggu)** (`YYYY-MM-DD` tanggal hari Senin pada minggu tersebut).
    - Menambahkan fungsi helper:
@@ -75,10 +24,11 @@ Sebelumnya, komponen `Navbar` hanya memanggil API `/notifications` satu kali saa
    - Titik prediksi masa depan (`isPrediction: true`) kini menghitung rentang **1 minggu setelah minggu terakhir** (`Prediksi (DD-DD Bln)`).
 2. **Frontend (`ForecastPage.jsx`)**:
    - Mengubah label opsi periode Moving Average menjadi `n = 3 Minggu (Direkomendasikan)`, `n = 4 Minggu`, dan `n = 5 Minggu`.
-   - Memperbarui judul grafik menjadi *"Grafik Tren Pemakaian Mingguan vs Hasil Prediksi SMA"* dan keterangan menjadi *"Periode moving average n = {periodN} minggu"*.
-   - Memperbarui teks penjelasan dan kartu hasil prediksi dari *"Bulan Depan"* menjadi *"Minggu Depan"*.
+   - Memperbarui judul grafik menjadi _"Grafik Tren Pemakaian Mingguan vs Hasil Prediksi SMA"_ dan keterangan menjadi _"Periode moving average n = {periodN} minggu"_.
+   - Memperbarui teks penjelasan dan kartu hasil prediksi dari _"Bulan Depan"_ menjadi _"Minggu Depan"_.
 
 ### Bagaimana Fitur Berjalan
+
 1. Pengguna memilih bahan baku dan jumlah periode mingguan (`n` = 3, 4, atau 5 minggu) pada halaman **Forecasting** (`ForecastPage.jsx`).
 2. Frontend mengirim request `GET /forecast/calculate?materialId=...&periodN=...` ke backend.
 3. Backend (`calculateForecast` di `forecastController.js`) mengambil seluruh histori `stockOut` bahan tersebut, lalu menjumlahkan total kuantitas keluar per minggu (Senin–Minggu).
@@ -89,3 +39,56 @@ Sebelumnya, komponen `Navbar` hanya memanggil API `/notifications` satu kali saa
      $$\text{suggestedOrder} = \max\big(0,\; (\lceil \text{forecastResult} \rceil + \text{minStock}) - \text{currentStock}\big)$$
 5. Backend juga menghitung nilai `forecast` historis secara bertahap untuk setiap titik di `chartData` agar garis tren historis dan garis prediksi SMA dapat dibandingkan secara visual di `LineChart` (Recharts), lalu menyimpan hasil perhitungan ke tabel `forecast` melalui Prisma.
 6. Frontend menampilkan grafik tren mingguan, rincian `n` minggu terakhir (`lastNPeriods`), rumus perhitungan, estimasi kebutuhan minggu depan, rekomendasi kuantitas restok, serta estimasi total biaya pembelian (`suggestedOrder * price`).
+
+## 1. Fitur Pre-Order
+
+Fitur ini membantu pemilik/admin toko membuat daftar pesanan pembelian (**Purchase Order / PO**) untuk bahan baku yang stoknya menipis, lalu mengirimkannya ke supplier.
+
+### Alur Penggunaan:
+
+1. **Saran Restok Otomatis**:
+   - Buka menu **PO List (Restok)** di sidebar.
+   - Jika ada bahan baku yang stoknya hampir habis atau habis, sistem otomatis menampilkannya di kotak paling atas dan mengelompokkannya per **Supplier**.
+   - Klik **"Buat PO untuk Supplier Ini"** untuk langsung membuat daftar pesanan tanpa perlu mengetik satu per satu.
+2. **Buat PO Manual atau dari Forecasting**:
+   - Bisa juga klik **"Buat PO Baru"** untuk memilih supplier dan bahan baku secara manual.
+   - Atau dari halaman **Forecasting SMA**, klik **"Buat PO Restok ke Supplier"** agar jumlah pesanan otomatis mengikuti hasil hitungan prediksi.
+3. **Kirim Pesanan ke Supplier**:
+   - Setelah PO dibuat, Anda bisa langsung mengirimkannya ke supplier melalui:
+     - **WhatsApp**: Sistem otomatis menyusun pesan berisi daftar bahan, jumlah, dan estimasi total harga, lalu membuka WhatsApp ke nomor supplier. Status PO otomatis berubah menjadi _Dikirim ke Supplier_.
+     - **Download PDF**: Mengunduh surat PO resmi dalam format PDF untuk dicetak atau dikirim.
+4. **Terima Barang & Stok Bertambah Otomatis**:
+   - Saat barang dari supplier sudah datang, klik tombol **Terima** pada PO tersebut.
+   - Stok bahan baku akan **otomatis bertambah** dan langsung tercatat di riwayat **Barang Masuk** (tanpa perlu input ulang secara manual).
+
+---
+
+## 2. Penjelasan Teknis (Untuk Developer)
+
+### Daftar File yang Belum Di-Commit
+
+- **File Baru**:
+  - `backend/src/controllers/purchaseOrderController.js`
+  - `backend/src/routes/purchaseOrderRoutes.js`
+  - `frontend/src/pages/PurchaseOrdersPage.jsx`
+- **File Dimodifikasi**:
+  - `backend/prisma/schema.prisma`
+  - `backend/src/server.js`
+  - `frontend/src/App.jsx`
+  - `frontend/src/components/layout/Sidebar.jsx`
+  - `frontend/src/pages/ForecastPage.jsx`
+
+### Detail Implementasi
+
+1. **Database (`backend/prisma/schema.prisma`)**:
+   - Menambahkan model `PurchaseOrder` (`poNumber`, `status`: `DRAFT | SENT | RECEIVED | CANCELLED`, `totalEstimatedCost`, `notes`, `orderDate`, `sentAt`, `receivedAt`) dan `PurchaseOrderItem` (`materialId`, `quantity`, `unitPrice`, `subtotal`).
+2. **Backend API (`/api/purchase-orders` di `server.js`, `purchaseOrderRoutes.js`, `purchaseOrderController.js`)**:
+   - `GET /` : Ambil daftar PO (filter opsional `umkmId` & `status`).
+   - `GET /restock-candidates` : Ambil bahan baku dengan `currentStock <= minStock` beserta `suggestedQty`.
+   - `POST /` : Buat PO baru dengan nomor otomatis `PO-YYYYMMDD-XXX`.
+   - `PATCH /:id/status` : Ubah status PO. Jika diubah ke `RECEIVED`, backend menjalankan `prisma.$transaction` untuk membuat record `StockIn` dan melakukan `increment` pada `material.currentStock`.
+   - `DELETE /:id` : Hapus PO.
+3. **Frontend (`PurchaseOrdersPage.jsx`, `Sidebar.jsx`, `App.jsx`, `ForecastPage.jsx`)**:
+   - Rute `/purchase-orders` didaftarkan di `App.jsx` dan menu ditambahkan di `Sidebar.jsx`.
+   - `ForecastPage.jsx` mengirim query `?materialId=...&qty=...` ke `/purchase-orders` untuk _auto-fill_ form PO.
+   - `PurchaseOrdersPage.jsx` menggunakan `jsPDF` + `jspdf-autotable` untuk ekspor PDF, URL `https://wa.me/` untuk kirim WhatsApp, dan memicu `window.dispatchEvent(new CustomEvent('stockUpdated'))` saat PO berstatus `RECEIVED` agar `Navbar`, `DashboardPage`, dan `StockPage` ikut sinkron.
