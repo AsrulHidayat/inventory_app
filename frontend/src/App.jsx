@@ -2,8 +2,6 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import { TourProvider } from './context/TourContext';
-import TourOverlay from './components/common/TourOverlay';
 
 import Layout from './components/layout/Layout';
 import LoginPage from './pages/LoginPage';
@@ -31,9 +29,8 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <TourProvider>
-          <BrowserRouter>
-            <Routes>
+        <BrowserRouter>
+          <Routes>
               <Route path="/login" element={<LoginPage />} />
 
               <Route
@@ -57,11 +54,9 @@ export default function App() {
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
-              </Route>
-            </Routes>
-            <TourOverlay />
-          </BrowserRouter>
-        </TourProvider>
+            </Route>
+          </Routes>
+        </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
   );

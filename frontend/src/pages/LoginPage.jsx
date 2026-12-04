@@ -266,21 +266,21 @@ export default function LoginPage() {
                     Masuk ke Akun Anda
                   </h1>
                   <p className="text-xs text-white/80 mt-1 font-medium">
-                    Silakan masukkan email & password terdaftar untuk mengelola persediaan toko kue.
+                    Silakan masukkan nama user & password terdaftar untuk mengelola persediaan toko kue.
                   </p>
                 </div>
 
                 <form onSubmit={handleLoginSubmit} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-bold text-white/90 mb-1.5">Alamat Email</label>
+                    <label className="block text-xs font-bold text-white/90 mb-1.5">Nama User</label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-white/70 absolute left-3.5 top-3.5" />
+                      <User className="w-4 h-4 text-white/70 absolute left-3.5 top-3.5" />
                       <input
-                        type="email"
+                        type="text"
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="email@domain.com"
+                        placeholder="Masukkan nama user"
                         className="w-full pl-10 pr-4 py-2.5 bg-white/20 dark:bg-slate-950/40 backdrop-blur-md text-sm font-semibold text-white rounded-2xl border border-white/40 dark:border-white/20 focus:border-amber-400 focus:outline-none transition-all placeholder:text-white/50"
                       />
                     </div>

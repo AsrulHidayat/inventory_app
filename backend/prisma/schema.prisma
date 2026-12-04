@@ -165,9 +165,12 @@ model PurchaseOrderItem {
   id              Int           @id @default(autoincrement())
   purchaseOrderId Int
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  materialId      Int
-  material        Material      @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  materialId      Int?
+  material        Material?     @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  itemName        String?
+  category        String?
+  unit            String?       @default("Kg")
   quantity        Int
-  unitPrice       Float
-  subtotal        Float
+  unitPrice       Float         @default(0)
+  subtotal        Float         @default(0)
 }

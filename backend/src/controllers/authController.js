@@ -6,21 +6,27 @@ const prisma = new PrismaClient();
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_umkm_gowa_2026';
 
 export const login = async (req, res) => {
-  const { email, password, rememberMe } = req.body;
+  const { username, name, email, password, rememberMe } = req.body;
+  const identifier = (username || name || email || '').trim();
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { email },
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { name: identifier },
+          { email: identifier }
+        ]
+      },
       include: { role: true, umkm: true }
     });
 
     if (!user) {
-      return res.status(400).json({ success: false, message: 'Email atau password salah.' });
+      return res.status(400).json({ success: false, message: 'Nama user atau password salah.' });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      return res.status(400).json({ success: false, message: 'Email atau password salah.' });
+      return res.status(400).json({ success: false, message: 'Nama user atau password salah.' });
     }
 
     const expiresIn = rememberMe ? '30d' : '1d';
@@ -116,6 +122,67 @@ export const updateProfile = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Gagal memperbarui profil.' });
+  }
+};
+
+export const resetUmkmData = async (req, res) => {
+  const { password, umkmId } = req.body;
+
+  if (!password) {
+    return res.status(400).json({ success: false, message: 'Password wajib diisi untuk konfirmasi reset data.' });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      include: { role: true }
+    });
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User tidak ditemukan.' });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(400).json({ success: false, message: 'Password yang Anda masukkan salah!' });
+    }
+
+    const userRole = typeof user.role === 'object' ? user.role?.name : user.role;
+    const targetUmkmId = umkmId ? Number(umkmId) : (userRole === 'PEMILIK' ? user.umkmId : null);
+
+    await prisma.$transaction(async (tx) => {
+      if (targetUmkmId) {
+        await tx.purchaseOrder.deleteMany({ where: { umkmId: targetUmkmId } });
+        await tx.stockIn.deleteMany({ where: { material: { umkmId: targetUmkmId } } });
+        await tx.stockOut.deleteMany({ where: { material: { umkmId: targetUmkmId } } });
+        await tx.forecast.deleteMany({ where: { material: { umkmId: targetUmkmId } } });
+        await tx.material.deleteMany({ where: { umkmId: targetUmkmId } });
+        await tx.supplier.deleteMany({ where: { umkmId: targetUmkmId } });
+      } else {
+        await tx.purchaseOrder.deleteMany({});
+        await tx.stockIn.deleteMany({});
+        await tx.stockOut.deleteMany({});
+        await tx.forecast.deleteMany({});
+        await tx.material.deleteMany({});
+        await tx.supplier.deleteMany({});
+      }
+
+      await tx.activityLog.create({
+        data: {
+          userId: user.id,
+          action: 'RESET_DATA',
+          description: `User ${user.name} melakukan reset data inventaris${targetUmkmId ? ` (UMKM ID: ${targetUmkmId})` : ' (Semua UMKM)'}.`
+        }
+      });
+    });
+
+    return res.json({
+      success: true,
+      message: 'Seluruh data bahan baku, supplier, transaksi, PO, dan peramalan berhasil direset.'
+    });
+  } catch (error) {
+    console.error('Reset data error:', error);
+    return res.status(500).json({ success: false, message: 'Gagal mereset data inventaris.' });
   }
 };
 

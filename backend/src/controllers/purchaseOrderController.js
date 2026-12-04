@@ -118,8 +118,12 @@ export const createPurchaseOrder = async (req, res) => {
     const formattedItems = items.map(item => {
       const qty = Math.max(1, Number(item.quantity) || 1);
       const unitPrice = Number(item.unitPrice) || 0;
+      const matId = item.materialId ? Number(item.materialId) : null;
       return {
-        materialId: Number(item.materialId),
+        materialId: matId,
+        itemName: item.itemName || null,
+        category: item.category || null,
+        unit: item.unit || 'Kg',
         quantity: qty,
         unitPrice,
         subtotal: qty * unitPrice
@@ -200,10 +204,36 @@ export const updatePurchaseOrderStatus = async (req, res) => {
           const item = existingPo.items[i];
           const txCode = `IN-PO-${Date.now().toString().slice(-5)}-${String(baseCount + i + 1).padStart(3, '0')}`;
 
+          let targetMaterialId = item.materialId;
+
+          // Jika item PO adalah bahan baru (belum ada di Master Bahan Baku), buat otomatis sekarang
+          if (!targetMaterialId) {
+            const newMatCode = `BHN-${Date.now().toString().slice(-4)}-${String(i + 1).padStart(2, '0')}`;
+            const createdMat = await tx.material.create({
+              data: {
+                code: newMatCode,
+                name: item.itemName || `Bahan PO ${i + 1}`,
+                category: item.category || 'Lainnya',
+                unit: item.unit || 'Kg',
+                minStock: 10,
+                price: item.unitPrice || 0,
+                currentStock: item.quantity,
+                supplierId: existingPo.supplierId,
+                umkmId: existingPo.umkmId
+              }
+            });
+            targetMaterialId = createdMat.id;
+          } else {
+            await tx.material.update({
+              where: { id: targetMaterialId },
+              data: { currentStock: { increment: item.quantity } }
+            });
+          }
+
           await tx.stockIn.create({
             data: {
               transactionCode: txCode,
-              materialId: item.materialId,
+              materialId: targetMaterialId,
               supplierId: existingPo.supplierId,
               quantity: item.quantity,
               price: item.unitPrice,
@@ -212,11 +242,6 @@ export const updatePurchaseOrderStatus = async (req, res) => {
               notes: `Penerimaan PO ${existingPo.poNumber} dari ${existingPo.supplier?.name || 'Supplier'}`,
               userId: req.user.id
             }
-          });
-
-          await tx.material.update({
-            where: { id: item.materialId },
-            data: { currentStock: { increment: item.quantity } }
           });
         }
 

@@ -41,6 +41,29 @@ const STATUS_CONFIG = {
   }
 };
 
+const formatDateIndo = (dateValue) => {
+  if (!dateValue) return '-';
+  return new Date(dateValue).toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+};
+
+const parseSupplierCategories = (supplier) => {
+  if (!supplier?.categories) return [];
+  try {
+    const parsed = JSON.parse(supplier.categories);
+    if (Array.isArray(parsed)) return parsed.map(c => String(c).trim().toLowerCase());
+  } catch {
+    // fallback comma-separated
+  }
+  return String(supplier.categories)
+    .split(',')
+    .map(c => c.trim().toLowerCase())
+    .filter(Boolean);
+};
+
 export default function PurchaseOrdersPage() {
   const { activeUmkmId, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -151,23 +174,37 @@ export default function PurchaseOrdersPage() {
     setIsCreateOpen(true);
   };
 
-  const handleAddItemRow = () => {
-    // Prioritaskan bahan dari supplier terpilih, atau semua bahan
-    const supplierMats = materials.filter(m => !selectedSupplierId || m.supplierId === Number(selectedSupplierId));
-    const pool = supplierMats.length > 0 ? supplierMats : materials;
-    const unused = pool.find(m => !poItems.some(item => Number(item.materialId) === m.id)) || pool[0];
+  const getMaterialsForSupplier = (supId) => {
+    if (!supId) return materials;
+    const sup = suppliers.find(s => s.id === Number(supId));
+    const supCats = parseSupplierCategories(sup);
+    const matched = materials.filter(m => {
+      const matchSupplier = m.supplierId === Number(supId);
+      const matchCategory = m.category && supCats.includes(m.category.trim().toLowerCase());
+      return matchSupplier || matchCategory;
+    });
+    return matched.length > 0 ? matched : materials;
+  };
 
-    if (!unused) {
-      Swal.fire('Info', 'Belum ada data bahan baku tersedia.', 'info');
-      return;
-    }
+  const availableSupplierMaterials = useMemo(
+    () => getMaterialsForSupplier(selectedSupplierId),
+    [selectedSupplierId, materials, suppliers]
+  );
+
+  const handleAddItemRow = () => {
+    const sup = suppliers.find(s => s.id === Number(selectedSupplierId));
+    const supCats = parseSupplierCategories(sup);
+    const defaultCat = supCats.length > 0 ? supCats[0] : 'Tepung';
 
     setPoItems(prev => [
       ...prev,
       {
-        materialId: unused.id,
-        quantity: Math.max(1, (unused.minStock * 2) - unused.currentStock),
-        unitPrice: unused.price || 0
+        materialId: '',
+        itemName: defaultCat,
+        category: defaultCat,
+        unit: 'Kg',
+        quantity: 10,
+        unitPrice: 0
       }
     ]);
   };
@@ -177,15 +214,21 @@ export default function PurchaseOrdersPage() {
       prev.map((item, idx) => {
         if (idx !== index) return item;
         if (field === 'materialId') {
+          if (!value) {
+            return { ...item, materialId: '', itemName: '' };
+          }
           const mat = materials.find(m => m.id === Number(value));
           return {
             ...item,
             materialId: Number(value),
+            itemName: mat ? mat.name : item.itemName,
+            category: mat ? mat.category : item.category,
+            unit: mat ? mat.unit : item.unit,
             unitPrice: mat ? mat.price : item.unitPrice,
             quantity: mat ? Math.max(1, (mat.minStock * 2) - mat.currentStock) : item.quantity
           };
         }
-        return { ...item, [field]: Number(value) };
+        return { ...item, [field]: field === 'quantity' ? Number(value) : value };
       })
     );
   };
@@ -313,19 +356,22 @@ export default function PurchaseOrdersPage() {
   const handleSendWhatsApp = async (po) => {
     const storeName = po.umkm?.name || user?.umkm?.name || 'UMKM Toko Kue';
     const itemLines = po.items
-      .map((item, idx) => `${idx + 1}. ${item.material?.name} : *${item.quantity} ${item.material?.unit}* (@ Rp ${Number(item.unitPrice).toLocaleString('id-ID')})`)
+      .map((item, idx) => {
+        const name = item.material?.name || item.itemName || '-';
+        const unit = item.material?.unit || item.unit || '';
+        return `${idx + 1}. ${name} : *${item.quantity} ${unit}*`;
+      })
       .join('\n');
 
     const message = [
       `*PURCHASE ORDER (PO) - ${storeName}*`,
       `No. PO: *${po.poNumber}*`,
-      `Tanggal: ${new Date(po.orderDate).toLocaleDateString('id-ID')}`,
+      `Tanggal: ${formatDateIndo(po.orderDate)}`,
       `Kepada Yth: *${po.supplier?.name}*`,
       ``,
       `Mohon ketersediaan & pengiriman bahan baku berikut:`,
       itemLines,
       ``,
-      `Estimasi Total: *Rp ${Number(po.totalEstimatedCost).toLocaleString('id-ID')}*`,
       po.notes ? `Catatan: ${po.notes}` : '',
       ``,
       `Terima kasih atas kerjasamanya.`
@@ -371,7 +417,7 @@ export default function PurchaseOrdersPage() {
     doc.setFont('helvetica', 'bold');
     doc.text(`No. PO: ${po.poNumber}`, 135, 20);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Tanggal: ${new Date(po.orderDate).toLocaleDateString('id-ID')}`, 135, 26);
+    doc.text(`Tanggal: ${formatDateIndo(po.orderDate)}`, 135, 26);
     doc.text(`Status: ${STATUS_CONFIG[po.status]?.label || po.status}`, 135, 32);
 
     doc.setDrawColor(220);
@@ -386,16 +432,14 @@ export default function PurchaseOrdersPage() {
 
     const tableRows = po.items.map((item, idx) => [
       idx + 1,
-      item.material?.code || '-',
-      item.material?.name || '-',
-      `${item.quantity} ${item.material?.unit || ''}`,
-      `Rp ${Number(item.unitPrice).toLocaleString('id-ID')}`,
-      `Rp ${Number(item.subtotal).toLocaleString('id-ID')}`
+      item.material?.code || 'BARU',
+      item.material?.name || item.itemName || '-',
+      `${item.quantity} ${item.material?.unit || item.unit || ''}`
     ]);
 
     doc.autoTable({
       startY: 70,
-      head: [['No', 'Kode', 'Nama Bahan Baku', 'Jumlah Order', 'Harga Satuan', 'Subtotal']],
+      head: [['No', 'Kode', 'Nama Bahan Baku', 'Jumlah Order']],
       body: tableRows,
       theme: 'grid',
       headStyles: { fillColor: [245, 158, 11], textColor: 255, fontStyle: 'bold' },
@@ -403,14 +447,11 @@ export default function PurchaseOrdersPage() {
     });
 
     const finalY = doc.lastAutoTable.finalY + 10;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text(`Estimasi Total: Rp ${Number(po.totalEstimatedCost).toLocaleString('id-ID')}`, 14, finalY);
 
     if (po.notes) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
-      doc.text(`Catatan: ${po.notes}`, 14, finalY + 8);
+      doc.text(`Catatan: ${po.notes}`, 14, finalY);
     }
 
     doc.save(`${po.poNumber}.pdf`);
@@ -420,7 +461,7 @@ export default function PurchaseOrdersPage() {
     const matchesSearch =
       po.poNumber.toLowerCase().includes(search.toLowerCase()) ||
       (po.supplier?.name || '').toLowerCase().includes(search.toLowerCase()) ||
-      po.items.some(i => (i.material?.name || '').toLowerCase().includes(search.toLowerCase()));
+      po.items.some(i => ((i.material?.name || i.itemName || '').toLowerCase().includes(search.toLowerCase())));
     const matchesStatus = statusFilter === 'ALL' || po.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -573,7 +614,6 @@ export default function PurchaseOrdersPage() {
                 <th className="py-3.5 px-4">No. PO & Tanggal</th>
                 <th className="py-3.5 px-4">Supplier</th>
                 <th className="py-3.5 px-4">Item Restok</th>
-                <th className="py-3.5 px-4">Estimasi Total</th>
                 <th className="py-3.5 px-4">Status</th>
                 <th className="py-3.5 px-4 text-right">Aksi Pengiriman & Status</th>
               </tr>
@@ -581,13 +621,13 @@ export default function PurchaseOrdersPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                  <td colSpan={5} className="py-8 text-center text-slate-400">
                     Memuat daftar Purchase Order...
                   </td>
                 </tr>
               ) : filteredPos.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                  <td colSpan={5} className="py-10 text-center text-slate-400">
                     Belum ada data Purchase Order. Klik <strong>Buat PO Baru</strong> atau gunakan saran restok cepat di atas.
                   </td>
                 </tr>
@@ -599,11 +639,7 @@ export default function PurchaseOrdersPage() {
                       <td className="py-3.5 px-4">
                         <div className="font-extrabold text-slate-800 dark:text-slate-100">{po.poNumber}</div>
                         <div className="text-[11px] text-slate-400">
-                          {new Date(po.orderDate).toLocaleDateString('id-ID', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric'
-                          })}
+                          {formatDateIndo(po.orderDate)}
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
@@ -615,11 +651,8 @@ export default function PurchaseOrdersPage() {
                           {po.items.length} jenis bahan
                         </div>
                         <div className="text-[11px] text-slate-400 truncate max-w-[220px]">
-                          {po.items.map(i => `${i.material?.name} (${i.quantity} ${i.material?.unit})`).join(', ')}
+                          {po.items.map(i => `${i.material?.name || i.itemName} (${i.quantity} ${i.material?.unit || i.unit || ''})`).join(', ')}
                         </div>
-                      </td>
-                      <td className="py-3.5 px-4 font-extrabold text-slate-800 dark:text-slate-100">
-                        Rp {Number(po.totalEstimatedCost).toLocaleString('id-ID')}
                       </td>
                       <td className="py-3.5 px-4">
                         <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${stCfg.badgeClass}`}>
@@ -748,49 +781,60 @@ export default function PurchaseOrdersPage() {
                 ) : (
                   <div className="space-y-2">
                     {poItems.map((item, idx) => {
-                      const mat = materials.find(m => m.id === Number(item.materialId));
+                      const sup = suppliers.find(s => s.id === Number(selectedSupplierId));
+                      const supCats = sup?.categories
+                        ? (() => {
+                            try {
+                              const p = JSON.parse(sup.categories);
+                              return Array.isArray(p) ? p : [];
+                            } catch {
+                              return String(sup.categories).split(',').map(c => c.trim()).filter(Boolean);
+                            }
+                          })()
+                        : [];
+                      const catOptions = supCats.length > 0 ? supCats : ['Tepung', 'Dairy & Lemak', 'Minyak & Bumbu', 'Isian & Toping', 'Lainnya'];
+
                       return (
                         <div
                           key={idx}
                           className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
                         >
-                          <div className="col-span-5">
+                          <div className="col-span-7">
                             <select
-                              value={item.materialId}
-                              onChange={(e) => handleItemChange(idx, 'materialId', e.target.value)}
+                              value={item.category || catOptions[0]}
+                              onChange={(e) => {
+                                handleItemChange(idx, 'category', e.target.value);
+                                handleItemChange(idx, 'itemName', e.target.value);
+                              }}
                               className="w-full px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-semibold"
                             >
-                              {materials.map(m => (
-                                <option key={m.id} value={m.id}>
-                                  {m.name} (Stok: {m.currentStock} {m.unit})
-                                </option>
+                              {catOptions.map(c => (
+                                <option key={c} value={c}>{c}</option>
                               ))}
                             </select>
                           </div>
 
-                          <div className="col-span-3">
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                min="1"
-                                value={item.quantity}
-                                onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                                className="w-full px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-bold"
-                                placeholder="Qty"
-                              />
-                              <span className="text-[10px] text-slate-400 shrink-0">{mat?.unit || ''}</span>
-                            </div>
-                          </div>
-
-                          <div className="col-span-3">
+                          <div className="col-span-2">
                             <input
                               type="number"
-                              min="0"
-                              value={item.unitPrice}
-                              onChange={(e) => handleItemChange(idx, 'unitPrice', e.target.value)}
-                              className="w-full px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-semibold"
-                              placeholder="Harga"
+                              min="1"
+                              value={item.quantity}
+                              onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                              className="w-full px-2 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-bold"
+                              placeholder="Qty"
                             />
+                          </div>
+
+                          <div className="col-span-2">
+                            <select
+                              value={item.unit || 'Kg'}
+                              onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
+                              className="w-full px-2 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-semibold"
+                            >
+                              {['Kg', 'Liter', 'Pcs', 'Bungkus', 'Kaleng', 'Sak', 'Dus'].map(u => (
+                                <option key={u} value={u}>{u}</option>
+                              ))}
+                            </select>
                           </div>
 
                           <div className="col-span-1 flex justify-end">
@@ -820,13 +864,6 @@ export default function PurchaseOrdersPage() {
                   placeholder="Contoh: Mohon dikirim sebelum jam 10 pagi..."
                   className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
                 />
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex items-center justify-between">
-                <span className="font-bold text-amber-800 dark:text-amber-300">Estimasi Total Biaya PO:</span>
-                <span className="text-base font-black text-amber-600 dark:text-amber-400">
-                  Rp {estimatedModalTotal.toLocaleString('id-ID')}
-                </span>
               </div>
             </div>
 
@@ -885,18 +922,14 @@ export default function PurchaseOrdersPage() {
                   <thead className="bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-500">
                     <tr>
                       <th className="p-2.5">Bahan Baku</th>
-                      <th className="p-2.5">Qty</th>
-                      <th className="p-2.5">Harga</th>
-                      <th className="p-2.5 text-right">Subtotal</th>
+                      <th className="p-2.5 text-right">Qty</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {detailPo.items.map(item => (
                       <tr key={item.id}>
-                        <td className="p-2.5 font-semibold">{item.material?.name}</td>
-                        <td className="p-2.5">{item.quantity} {item.material?.unit}</td>
-                        <td className="p-2.5">Rp {Number(item.unitPrice).toLocaleString('id-ID')}</td>
-                        <td className="p-2.5 text-right font-bold">Rp {Number(item.subtotal).toLocaleString('id-ID')}</td>
+                        <td className="p-2.5 font-semibold">{item.material?.name || item.itemName}</td>
+                        <td className="p-2.5 text-right font-bold">{item.quantity} {item.material?.unit || item.unit || ''}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -908,13 +941,6 @@ export default function PurchaseOrdersPage() {
                   <strong>Catatan:</strong> {detailPo.notes}
                 </div>
               )}
-
-              <div className="flex items-center justify-between text-sm font-black pt-2 border-t border-slate-100 dark:border-slate-800">
-                <span>Total Estimasi</span>
-                <span className="text-amber-600 dark:text-amber-400">
-                  Rp {Number(detailPo.totalEstimatedCost).toLocaleString('id-ID')}
-                </span>
-              </div>
             </div>
 
             <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">

@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Settings, Sun, Moon, Store, Save, Palette, Upload, Camera, Image as ImageIcon } from 'lucide-react';
+import { Settings, Sun, Moon, Store, Save, Palette, Upload, Camera, Image as ImageIcon, AlertTriangle, RotateCcw } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { INITIAL_MOCK_DATA } from '../services/api';
+import api, { INITIAL_MOCK_DATA } from '../services/api';
 import Swal from 'sweetalert2';
 
 export default function SettingsPage() {
@@ -242,6 +242,71 @@ export default function SettingsPage() {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Danger Zone: Reset Data */}
+      <div className="glass-panel p-6 border border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="p-2.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div className="flex-1">
+            <h3 className="text-sm font-extrabold text-rose-700 dark:text-rose-400">
+              Zona Berbahaya — Reset Data Inventaris
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+              Menghapus seluruh data bahan baku, supplier, transaksi barang masuk/keluar, Purchase Order (PO), dan histori peramalan. Tindakan ini <strong>tidak dapat dibatalkan</strong> dan memerlukan konfirmasi password akun Anda.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={async () => {
+              const { value: password } = await Swal.fire({
+                title: 'Peringatan Reset Data!',
+                html: '<p class="text-xs text-slate-600 mb-2">Seluruh data bahan baku, supplier, transaksi, PO, dan peramalan akan <b>dihapus permanen</b>.<br/>Masukkan password akun Anda untuk melanjutkan:</p>',
+                icon: 'warning',
+                input: 'password',
+                inputPlaceholder: 'Masukkan password Anda...',
+                inputAttributes: {
+                  autocapitalize: 'off',
+                  autocorrect: 'off'
+                },
+                showCancelButton: true,
+                confirmButtonColor: '#EF4444',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Ya, Reset Semua Data!',
+                cancelButtonText: 'Batal',
+                preConfirm: (val) => {
+                  if (!val) {
+                    Swal.showValidationMessage('Password wajib diisi!');
+                  }
+                  return val;
+                }
+              });
+
+              if (!password) return;
+
+              try {
+                const res = await api.post('/auth/reset-data', {
+                  password,
+                  umkmId: activeUmkmId || undefined
+                });
+                if (res.data?.success) {
+                  window.dispatchEvent(new CustomEvent('stockUpdated'));
+                  Swal.fire('Berhasil Direset!', res.data.message, 'success');
+                }
+              } catch (err) {
+                Swal.fire('Gagal Reset', err.response?.data?.message || 'Password salah atau gagal mereset data.', 'error');
+              }
+            }}
+            className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <RotateCcw className="w-4 h-4" /> Reset Semua Data
+          </button>
+        </div>
       </div>
     </div>
   );

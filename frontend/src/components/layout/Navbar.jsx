@@ -1,16 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, Sun, Moon, Bell, Search, LogOut, CheckCheck, AlertTriangle, MapPin } from 'lucide-react';
+import { Menu, Sun, Moon, Bell, Search, LogOut, CheckCheck, AlertTriangle } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { useTour } from '../../context/TourContext';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 
 export default function Navbar({ onToggleSidebar }) {
   const { isDark, toggleTheme } = useTheme();
   const { user, logout, activeUmkmId } = useAuth();
-  const { startTour, hasSeenTour } = useTour();
   const location = useLocation();
   const [showNotif, setShowNotif] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -103,23 +101,6 @@ export default function Navbar({ onToggleSidebar }) {
 
       {/* Right Actions */}
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Tour Guide Button */}
-        <button
-          id="tour-start-btn"
-          onClick={startTour}
-          className="tour-start-btn relative hidden sm:flex"
-          title="Panduan Pengguna Baru — Mulai Tur Interaktif"
-        >
-          <MapPin className="w-3.5 h-3.5" />
-          <span>Panduan</span>
-          {!hasSeenTour && (
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white dark:border-slate-950 animate-ping" />
-          )}
-          {!hasSeenTour && (
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 border border-white dark:border-slate-950" />
-          )}
-        </button>
-
         {/* Dark/Light Mode Switcher */}
         <button
           onClick={toggleTheme}
