@@ -252,7 +252,7 @@ export default function SettingsPage() {
           </div>
           <div className="flex-1">
             <h3 className="text-sm font-extrabold text-rose-700 dark:text-rose-400">
-              Zona Berbahaya — Reset Data Inventaris
+              Reset Data Inventaris
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
               Menghapus seluruh data bahan baku, supplier, transaksi barang masuk/keluar, Purchase Order (PO), dan histori peramalan. Tindakan ini <strong>tidak dapat dibatalkan</strong> dan memerlukan konfirmasi password akun Anda.
