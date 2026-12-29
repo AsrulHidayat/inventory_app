@@ -65,6 +65,19 @@ const parseSupplierCategories = (supplier) => {
     .filter(Boolean);
 };
 
+const normalizeWhatsAppPhone = (phone) => {
+  let digits = String(phone || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+
+  if (digits.startsWith('0')) {
+    digits = `62${digits.slice(1)}`;
+  } else if (digits.startsWith('8')) {
+    digits = `62${digits}`;
+  }
+
+  return digits;
+};
+
 export default function PurchaseOrdersPage() {
   const { activeUmkmId, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -403,16 +416,30 @@ export default function PurchaseOrdersPage() {
       .filter(Boolean)
       .join('\n');
 
-    let phone = (po.supplier?.phone || '').replace(/[^0-9]/g, '');
-    if (phone.startsWith('0')) {
-      phone = '62' + phone.slice(1);
+    const phone = normalizeWhatsAppPhone(po.supplier?.phone);
+
+    if (!phone) {
+      Swal.fire(
+        'Nomor WhatsApp Tidak Ada',
+        `Supplier ${po.supplier?.name || ''} belum memiliki nomor WhatsApp.`,
+        'warning'
+      );
+      return;
     }
 
-    const waUrl = phone
-      ? `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`
-      : `https://web.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+    const waUrl = `https://api.whatsapp.com/send/?phone=${phone}&text=${encodeURIComponent(message)}&type=phone&app_absent=0`;
+    const whatsappWindow = window.open(waUrl, '_blank');
 
-    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    if (!whatsappWindow) {
+      Swal.fire(
+        'Popup Diblokir',
+        'Izinkan popup untuk membuka WhatsApp di tab baru.',
+        'warning'
+      );
+      return;
+    }
+
+    whatsappWindow.opener = null;
 
     if (po.status === 'DRAFT') {
       try {
