@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Printer, FileSpreadsheet, Download, Search, RefreshCw, Boxes, DollarSign, AlertTriangle, TrendingUp, Package } from 'lucide-react';
+import { FileText, Printer, FileSpreadsheet, Download, Search, RefreshCw, Boxes, DollarSign, AlertTriangle, TrendingUp, Package, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { INITIAL_MOCK_DATA } from '../services/api';
 import Badge from '../components/common/Badge';
@@ -16,6 +16,10 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [supplierFilter, setSupplierFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [sortField, setSortField] = useState('code');
+  const [sortOrder, setSortOrder] = useState('asc');
 
   const currentUmkm = user?.umkm?.id === Number(activeUmkmId) || !activeUmkmId
     ? user?.umkm
@@ -73,11 +77,52 @@ export default function ReportsPage() {
 
   // Filtered Materials
   const filteredMaterials = materials.filter(m => {
-    const matchesSearch = m.name.toLowerCase().includes(search.toLowerCase()) ||
-                          m.code.toLowerCase().includes(search.toLowerCase());
+    const normalizedSearch = search.trim().toLowerCase();
+    const matchesSearch = !normalizedSearch ||
+                          m.name.toLowerCase().includes(normalizedSearch) ||
+                          m.code.toLowerCase().includes(normalizedSearch);
     const matchesCategory = !categoryFilter || m.category === categoryFilter;
-    return matchesSearch && matchesCategory;
+    const matchesSupplier = !supplierFilter || (m.supplierName || '') === supplierFilter;
+    const matchesStatus = !statusFilter || (m.status || '') === statusFilter;
+    return matchesSearch && matchesCategory && matchesSupplier && matchesStatus;
   });
+
+  const sortedMaterials = [...filteredMaterials].sort((a, b) => {
+    const getValue = (material) => {
+      switch (sortField) {
+        case 'assetValue':
+          return Number(material.totalAssetValue || material.currentStock * material.price);
+        case 'forecast':
+          return Math.round((material.currentStock + material.minStock * 1.5) / 2);
+        case 'restock':
+          return Math.max(0, (material.minStock * 2) - material.currentStock);
+        default:
+          return material[sortField];
+      }
+    };
+    const valueA = getValue(a);
+    const valueB = getValue(b);
+    const comparison = typeof valueA === 'string'
+      ? String(valueA || '').localeCompare(String(valueB || ''), 'id', { numeric: true })
+      : (Number(valueA) || 0) - (Number(valueB) || 0);
+    return sortOrder === 'asc' ? comparison : -comparison;
+  });
+
+  const toggleSort = (field) => {
+    if (sortField === field) {
+      setSortOrder(current => current === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortOrder('asc');
+    }
+  };
+
+  const renderSortIcon = (field) => {
+    if (sortField !== field) return <ArrowUpDown className="w-3 h-3 opacity-60" />;
+    return sortOrder === 'asc'
+      ? <ArrowUp className="w-3 h-3" />
+      : <ArrowDown className="w-3 h-3" />;
+  };
 
   // Calculate Metrics
   const totalItems = filteredMaterials.length;
@@ -306,6 +351,29 @@ export default function ReportsPage() {
             ))}
           </select>
 
+          <select
+            value={supplierFilter}
+            onChange={(e) => setSupplierFilter(e.target.value)}
+            aria-label="Filter laporan berdasarkan supplier"
+            className="text-xs bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none font-medium"
+          >
+            <option value="">-- Semua Supplier --</option>
+            {[...new Set(materials.map(m => m.supplierName).filter(Boolean))]
+              .sort((a, b) => a.localeCompare(b, 'id'))
+              .map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter laporan berdasarkan status stok"
+            className="text-xs bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none font-medium"
+          >
+            <option value="">-- Semua Status --</option>
+            {[...new Set(materials.map(m => m.status).filter(Boolean))]
+              .map(status => <option key={status} value={status}>{status}</option>)}
+          </select>
+
         </div>
       </div>
 
@@ -341,30 +409,46 @@ export default function ReportsPage() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 font-bold uppercase text-[10px]">
-                  <th className="py-2.5 px-3">Kode</th>
-                  <th className="py-2.5 px-3">Nama Bahan Baku</th>
-                  <th className="py-2.5 px-3">Kategori</th>
-                  <th className="py-2.5 px-3">Stok Saat Ini</th>
+                  <th className="py-2.5 px-3">
+                    <button type="button" onClick={() => toggleSort('code')} className="inline-flex items-center gap-1">
+                      Kode {renderSortIcon('code')}
+                    </button>
+                  </th>
+                  <th className="py-2.5 px-3">
+                    <button type="button" onClick={() => toggleSort('name')} className="inline-flex items-center gap-1">
+                      Nama Bahan Baku {renderSortIcon('name')}
+                    </button>
+                  </th>
+                  <th className="py-2.5 px-3">
+                    <button type="button" onClick={() => toggleSort('category')} className="inline-flex items-center gap-1">
+                      Kategori {renderSortIcon('category')}
+                    </button>
+                  </th>
+                  <th className="py-2.5 px-3">
+                    <button type="button" onClick={() => toggleSort('currentStock')} className="inline-flex items-center gap-1">
+                      Stok Saat Ini {renderSortIcon('currentStock')}
+                    </button>
+                  </th>
                   {reportType === 'inventory' ? (
                     <>
-                      <th className="py-2.5 px-3">Min Stok</th>
-                      <th className="py-2.5 px-3">Harga Satuan</th>
-                      <th className="py-2.5 px-3">Total Nilai Persediaan</th>
-                      <th className="py-2.5 px-3">Supplier</th>
-                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3"><button type="button" onClick={() => toggleSort('minStock')} className="inline-flex items-center gap-1">Min Stok {renderSortIcon('minStock')}</button></th>
+                      <th className="py-2.5 px-3"><button type="button" onClick={() => toggleSort('price')} className="inline-flex items-center gap-1">Harga Satuan {renderSortIcon('price')}</button></th>
+                      <th className="py-2.5 px-3"><button type="button" onClick={() => toggleSort('assetValue')} className="inline-flex items-center gap-1">Total Nilai Persediaan {renderSortIcon('assetValue')}</button></th>
+                      <th className="py-2.5 px-3"><button type="button" onClick={() => toggleSort('supplierName')} className="inline-flex items-center gap-1">Supplier {renderSortIcon('supplierName')}</button></th>
+                      <th className="py-2.5 px-3"><button type="button" onClick={() => toggleSort('status')} className="inline-flex items-center gap-1">Status {renderSortIcon('status')}</button></th>
                     </>
                   ) : (
                     <>
-                      <th className="py-2.5 px-3">Min Stok</th>
-                      <th className="py-2.5 px-3 text-amber-600 dark:text-amber-400">Prediksi SMA (n=3)</th>
-                      <th className="py-2.5 px-3 text-blue-600 dark:text-blue-400">Rekomendasi Restok</th>
-                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3"><button type="button" onClick={() => toggleSort('minStock')} className="inline-flex items-center gap-1">Min Stok {renderSortIcon('minStock')}</button></th>
+                      <th className="py-2.5 px-3 text-amber-600 dark:text-amber-400"><button type="button" onClick={() => toggleSort('forecast')} className="inline-flex items-center gap-1">Prediksi SMA (n=3) {renderSortIcon('forecast')}</button></th>
+                      <th className="py-2.5 px-3 text-blue-600 dark:text-blue-400"><button type="button" onClick={() => toggleSort('restock')} className="inline-flex items-center gap-1">Rekomendasi Restok {renderSortIcon('restock')}</button></th>
+                      <th className="py-2.5 px-3"><button type="button" onClick={() => toggleSort('status')} className="inline-flex items-center gap-1">Status {renderSortIcon('status')}</button></th>
                     </>
                   )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                {filteredMaterials.map(m => {
+                {sortedMaterials.map(m => {
                   const itemAssetValue = m.totalAssetValue || (m.currentStock * m.price);
                   const smaForecast = Math.round((m.currentStock + m.minStock * 1.5) / 2);
                   const suggestedRestock = Math.max(0, (m.minStock * 2) - m.currentStock);

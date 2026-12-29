@@ -10,7 +10,11 @@ import {
   TrendingUp,
   ShoppingBag,
   Clock,
-  Sparkles
+  Sparkles,
+  Search,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -41,6 +45,10 @@ export default function DashboardPage() {
     barangMasukHariIni: 0,
     barangKeluarHariIni: 0
   });
+  const [lowStockSearch, setLowStockSearch] = useState('');
+  const [lowStockSupplier, setLowStockSupplier] = useState('');
+  const [lowStockStatus, setLowStockStatus] = useState('ALL');
+  const [lowStockSort, setLowStockSort] = useState('stock-asc');
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -84,6 +92,40 @@ export default function DashboardPage() {
   const habisCount = summaryData.barangHabis !== undefined ? summaryData.barangHabis : filteredMaterials.filter(m => m.currentStock === 0).length;
 
   const lowStockItems = filteredMaterials.filter(m => m.currentStock <= m.minStock);
+  const lowStockTableItems = lowStockItems
+    .filter(item => {
+      const query = lowStockSearch.trim().toLowerCase();
+      const matchesSearch = !query ||
+        item.name.toLowerCase().includes(query) ||
+        item.code.toLowerCase().includes(query);
+      const matchesSupplier = !lowStockSupplier || item.supplierName === lowStockSupplier;
+      const matchesStatus = lowStockStatus === 'ALL' ||
+        (lowStockStatus === 'HABIS' && item.currentStock === 0) ||
+        (lowStockStatus === 'HAMPIR_HABIS' && item.currentStock > 0);
+      return matchesSearch && matchesSupplier && matchesStatus;
+    })
+    .sort((a, b) => {
+      if (lowStockSort === 'name-asc') return a.name.localeCompare(b.name, 'id');
+      if (lowStockSort === 'name-desc') return b.name.localeCompare(a.name, 'id');
+      if (lowStockSort === 'supplier-asc') return a.supplierName.localeCompare(b.supplierName, 'id');
+      if (lowStockSort === 'supplier-desc') return b.supplierName.localeCompare(a.supplierName, 'id');
+      if (lowStockSort === 'stock-desc') return b.currentStock - a.currentStock;
+      if (lowStockSort === 'status-asc') return Number(a.currentStock !== 0) - Number(b.currentStock !== 0);
+      if (lowStockSort === 'status-desc') return Number(b.currentStock !== 0) - Number(a.currentStock !== 0);
+      return a.currentStock - b.currentStock;
+    });
+
+  const toggleLowStockSort = (field) => {
+    const asc = `${field}-asc`;
+    const desc = `${field}-desc`;
+    setLowStockSort(current => current === asc ? desc : asc);
+  };
+
+  const lowStockSortIcon = (field) => {
+    if (lowStockSort === `${field}-asc`) return <ArrowUp className="w-3 h-3" />;
+    if (lowStockSort === `${field}-desc`) return <ArrowDown className="w-3 h-3" />;
+    return <ArrowUpDown className="w-3 h-3 opacity-60" />;
+  };
 
   // Data Grafik Barang Masuk vs Keluar Murni Real dari Database
   const currentMonths = ['Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul'];
@@ -330,18 +372,83 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
+              <div className="mb-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={lowStockSearch}
+                    onChange={(e) => setLowStockSearch(e.target.value)}
+                    placeholder="Cari kode atau nama bahan..."
+                    aria-label="Cari bahan stok kritis"
+                    className="w-full pl-9 pr-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                  />
+                </div>
+                <select
+                  value={lowStockSupplier}
+                  onChange={(e) => setLowStockSupplier(e.target.value)}
+                  aria-label="Filter stok kritis berdasarkan supplier"
+                  className="w-full px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                >
+                  <option value="">Semua Supplier</option>
+                  {[...new Set(lowStockItems.map(item => item.supplierName).filter(name => name && name !== '-'))]
+                    .sort((a, b) => a.localeCompare(b, 'id'))
+                    .map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+                <select
+                  value={lowStockStatus}
+                  onChange={(e) => setLowStockStatus(e.target.value)}
+                  aria-label="Filter stok kritis berdasarkan status"
+                  className="w-full px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                >
+                  <option value="ALL">Semua Status</option>
+                  <option value="HAMPIR_HABIS">Hampir Habis</option>
+                  <option value="HABIS">Habis</option>
+                </select>
+                <select
+                  value={lowStockSort}
+                  onChange={(e) => setLowStockSort(e.target.value)}
+                  aria-label="Urutkan tabel stok kritis"
+                  className="w-full px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                >
+                  <option value="stock-asc">Stok: Terendah</option>
+                  <option value="stock-desc">Stok: Tertinggi</option>
+                  <option value="name-asc">Nama: A-Z</option>
+                  <option value="name-desc">Nama: Z-A</option>
+                  <option value="supplier-asc">Supplier: A-Z</option>
+                  <option value="supplier-desc">Supplier: Z-A</option>
+                  <option value="status-asc">Status: Habis dahulu</option>
+                  <option value="status-desc">Status: Hampir habis dahulu</option>
+                </select>
+              </div>
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 font-semibold uppercase text-[10px]">
-                    <th className="py-2.5 px-3">Kode & Nama Bahan</th>
-                    <th className="py-2.5 px-3">Supplier</th>
-                    <th className="py-2.5 px-3">Stok / Min</th>
-                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">
+                      <button type="button" onClick={() => toggleLowStockSort('name')} className="inline-flex items-center gap-1">
+                        Kode & Nama Bahan {lowStockSortIcon('name')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-3">
+                      <button type="button" onClick={() => toggleLowStockSort('supplier')} className="inline-flex items-center gap-1">
+                        Supplier {lowStockSortIcon('supplier')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-3">
+                      <button type="button" onClick={() => toggleLowStockSort('stock')} className="inline-flex items-center gap-1">
+                        Stok / Min {lowStockSortIcon('stock')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-3">
+                      <button type="button" onClick={() => toggleLowStockSort('status')} className="inline-flex items-center gap-1">
+                        Status {lowStockSortIcon('status')}
+                      </button>
+                    </th>
                     <th className="py-2.5 px-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {lowStockItems.map(item => (
+                  {lowStockTableItems.map(item => (
                     <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/40 transition-colors">
                       <td className="py-3 px-3">
                         <div className="font-bold text-slate-800 dark:text-slate-200">{item.name}</div>
@@ -366,6 +473,13 @@ export default function DashboardPage() {
                       </td>
                     </tr>
                   ))}
+                  {lowStockTableItems.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-xs text-slate-400">
+                        Tidak ada bahan yang sesuai dengan filter.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

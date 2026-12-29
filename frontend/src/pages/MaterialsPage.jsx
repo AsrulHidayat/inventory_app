@@ -32,6 +32,7 @@ export default function MaterialsPage() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [supplierFilter, setSupplierFilter] = useState('');
   const [sortField, setSortField] = useState('code');
   const [sortOrder, setSortOrder] = useState('asc');
   const [currentPage, setCurrentPage] = useState(1);
@@ -87,6 +88,10 @@ export default function MaterialsPage() {
     fetchSuppliers();
   }, [activeUmkmId]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, categoryFilter, statusFilter, supplierFilter]);
+
   // Global Unique Available Categories for Filter Bar
   const allAvailableCategories = useMemo(() => {
     const existingCat = materials.map(m => m.category).filter(Boolean);
@@ -116,7 +121,8 @@ export default function MaterialsPage() {
                               m.code.toLowerCase().includes(search.toLowerCase());
         const matchesCategory = !categoryFilter || m.category === categoryFilter;
         const matchesStatus = !statusFilter || m.statusCode === statusFilter;
-        return matchesSearch && matchesCategory && matchesStatus;
+        const matchesSupplier = !supplierFilter || String(m.supplierId || '') === supplierFilter;
+        return matchesSearch && matchesCategory && matchesStatus && matchesSupplier;
       })
       .sort((a, b) => {
         let valA = a[sortField];
@@ -129,7 +135,7 @@ export default function MaterialsPage() {
         if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [materials, activeUmkmId, search, categoryFilter, statusFilter, sortField, sortOrder]);
+  }, [materials, activeUmkmId, search, categoryFilter, statusFilter, supplierFilter, sortField, sortOrder]);
 
   // Pagination Slice
   const totalPages = Math.ceil(filteredMaterials.length / itemsPerPage) || 1;
@@ -385,6 +391,18 @@ export default function MaterialsPage() {
             <option value="HAMPIR_HABIS">Hampir Habis</option>
             <option value="HABIS">Stok Habis</option>
           </select>
+
+          <select
+            value={supplierFilter}
+            onChange={(e) => setSupplierFilter(e.target.value)}
+            aria-label="Filter berdasarkan supplier"
+            className="text-xs bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none font-medium"
+          >
+            <option value="">-- Semua Supplier --</option>
+            {suppliers.map(supplier => (
+              <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -404,7 +422,11 @@ export default function MaterialsPage() {
                     Nama Bahan Baku <ArrowUpDown className="w-3 h-3 text-slate-400" />
                   </div>
                 </th>
-                <th className="py-3 px-4">Kategori</th>
+                <th className="py-3 px-4 cursor-pointer" onClick={() => handleSort('category')}>
+                  <div className="flex items-center gap-1">
+                    Kategori <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                  </div>
+                </th>
                 <th className="py-3 px-4 cursor-pointer" onClick={() => handleSort('currentStock')}>
                   <div className="flex items-center gap-1">
                     Stok / Minimal <ArrowUpDown className="w-3 h-3 text-slate-400" />
@@ -415,8 +437,16 @@ export default function MaterialsPage() {
                     Harga Satuan <ArrowUpDown className="w-3 h-3 text-slate-400" />
                   </div>
                 </th>
-                <th className="py-3 px-4">Supplier</th>
-                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 cursor-pointer" onClick={() => handleSort('supplierName')}>
+                  <div className="flex items-center gap-1">
+                    Supplier <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                  </div>
+                </th>
+                <th className="py-3 px-4 cursor-pointer" onClick={() => handleSort('status')}>
+                  <div className="flex items-center gap-1">
+                    Status <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                  </div>
+                </th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>

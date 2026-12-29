@@ -120,6 +120,8 @@ export default function PurchaseOrdersPage() {
 
   // Modal Detail PO
   const [detailPo, setDetailPo] = useState(null);
+  const [detailItemSearch, setDetailItemSearch] = useState('');
+  const [detailItemSort, setDetailItemSort] = useState('name-asc');
 
   const fetchAllData = async () => {
     try {
@@ -608,6 +610,35 @@ export default function PurchaseOrdersPage() {
     received: purchaseOrders.filter(p => p.status === 'RECEIVED').length
   };
 
+  const filteredDetailItems = detailPo
+    ? detailPo.items
+      .filter(item => {
+        const query = detailItemSearch.trim().toLowerCase();
+        const name = item.material?.name || item.itemName || '';
+        return !query || name.toLowerCase().includes(query);
+      })
+      .sort((a, b) => {
+        if (detailItemSort === 'name-desc') {
+          return (b.material?.name || b.itemName || '').localeCompare(a.material?.name || a.itemName || '', 'id');
+        }
+        if (detailItemSort === 'quantity-asc') return a.quantity - b.quantity;
+        if (detailItemSort === 'quantity-desc') return b.quantity - a.quantity;
+        return (a.material?.name || a.itemName || '').localeCompare(b.material?.name || b.itemName || '', 'id');
+      })
+    : [];
+
+  const toggleDetailItemSort = (field) => {
+    const ascending = field === 'name' ? 'name-asc' : 'quantity-asc';
+    const descending = field === 'name' ? 'name-desc' : 'quantity-desc';
+    setDetailItemSort(current => current === ascending ? descending : ascending);
+  };
+
+  const detailItemSortIcon = (ascending, descending) => {
+    if (detailItemSort === ascending) return <ArrowUp className="w-3 h-3" />;
+    if (detailItemSort === descending) return <ArrowDown className="w-3 h-3" />;
+    return <ArrowUpDown className="w-3 h-3 opacity-60" />;
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -954,7 +985,11 @@ export default function PurchaseOrdersPage() {
                           )}
 
                           <button
-                            onClick={() => setDetailPo(po)}
+                            onClick={() => {
+                              setDetailItemSearch('');
+                              setDetailItemSort('name-asc');
+                              setDetailPo(po);
+                            }}
                             className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
                             title="Lihat Detail PO"
                           >
@@ -1194,20 +1229,56 @@ export default function PurchaseOrdersPage() {
               </div>
 
               <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+                  <input
+                    type="text"
+                    value={detailItemSearch}
+                    onChange={(e) => setDetailItemSearch(e.target.value)}
+                    placeholder="Filter bahan baku..."
+                    aria-label="Filter item pada detail PO"
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                  />
+                  <select
+                    value={detailItemSort}
+                    onChange={(e) => setDetailItemSort(e.target.value)}
+                    aria-label="Urutkan item pada detail PO"
+                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                  >
+                    <option value="name-asc">Nama: A-Z</option>
+                    <option value="name-desc">Nama: Z-A</option>
+                    <option value="quantity-asc">Jumlah: Terkecil</option>
+                    <option value="quantity-desc">Jumlah: Terbesar</option>
+                  </select>
+                </div>
                 <table className="w-full text-left">
                   <thead className="bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-500">
                     <tr>
-                      <th className="p-2.5">Bahan Baku</th>
-                      <th className="p-2.5 text-right">Qty</th>
+                      <th className="p-2.5">
+                        <button type="button" onClick={() => toggleDetailItemSort('name')} className="inline-flex items-center gap-1">
+                          Bahan Baku {detailItemSortIcon('name-asc', 'name-desc')}
+                        </button>
+                      </th>
+                      <th className="p-2.5 text-right">
+                        <button type="button" onClick={() => toggleDetailItemSort('quantity')} className="inline-flex items-center gap-1">
+                          Qty {detailItemSortIcon('quantity-asc', 'quantity-desc')}
+                        </button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {detailPo.items.map(item => (
+                    {filteredDetailItems.map(item => (
                       <tr key={item.id}>
                         <td className="p-2.5 font-semibold">{item.material?.name || item.itemName}</td>
                         <td className="p-2.5 text-right font-bold">{item.quantity} {item.material?.unit || item.unit || ''}</td>
                       </tr>
                     ))}
+                    {filteredDetailItems.length === 0 && (
+                      <tr>
+                        <td colSpan={2} className="p-4 text-center text-slate-400">
+                          Tidak ada item yang cocok.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>

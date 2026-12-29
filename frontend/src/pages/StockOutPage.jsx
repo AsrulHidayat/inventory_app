@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, ArrowUpRight, Trash2, AlertCircle } from 'lucide-react';
+import { Plus, Search, ArrowUpRight, Trash2, AlertCircle, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import Modal from '../components/common/Modal';
@@ -12,6 +12,10 @@ export default function StockOutPage() {
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
+  const [materialFilter, setMaterialFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sortBy, setSortBy] = useState('date-desc');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     materialId: '',
@@ -72,11 +76,62 @@ export default function StockOutPage() {
 
   const availableMaterials = materials.filter(m => !activeUmkmId || Number(m.umkmId) === Number(activeUmkmId));
 
-  const filteredTransactions = stockOuts.filter(t => 
-    (t.materialName || '').toLowerCase().includes(search.toLowerCase()) || 
-    (t.transactionCode || '').toLowerCase().includes(search.toLowerCase()) ||
-    (t.productionPurpose || '').toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredTransactions = stockOuts
+    .filter(t => {
+      const normalizedSearch = search.trim().toLowerCase();
+      const matchesSearch = !normalizedSearch ||
+        (t.materialName || '').toLowerCase().includes(normalizedSearch) ||
+        (t.transactionCode || '').toLowerCase().includes(normalizedSearch) ||
+        (t.productionPurpose || '').toLowerCase().includes(normalizedSearch);
+      return matchesSearch &&
+        (!materialFilter || t.materialName === materialFilter) &&
+        (!dateFrom || t.date >= dateFrom) &&
+        (!dateTo || t.date <= dateTo);
+    })
+    .sort((a, b) => {
+      if (sortBy === 'date-asc') return a.date.localeCompare(b.date);
+      if (sortBy === 'code-asc') return a.transactionCode.localeCompare(b.transactionCode);
+      if (sortBy === 'code-desc') return b.transactionCode.localeCompare(a.transactionCode);
+      if (sortBy === 'material-asc') return a.materialName.localeCompare(b.materialName, 'id');
+      if (sortBy === 'material-desc') return b.materialName.localeCompare(a.materialName, 'id');
+      if (sortBy === 'purpose-asc') return a.productionPurpose.localeCompare(b.productionPurpose, 'id');
+      if (sortBy === 'purpose-desc') return b.productionPurpose.localeCompare(a.productionPurpose, 'id');
+      if (sortBy === 'quantity-desc') return b.quantity - a.quantity;
+      if (sortBy === 'quantity-asc') return a.quantity - b.quantity;
+      if (sortBy === 'user-asc') return a.userName.localeCompare(b.userName, 'id');
+      if (sortBy === 'user-desc') return b.userName.localeCompare(a.userName, 'id');
+      return b.date.localeCompare(a.date);
+    });
+
+  const materialFilterOptions = [...new Set(stockOuts.map(t => t.materialName).filter(name => name && name !== '-'))]
+    .sort((a, b) => a.localeCompare(b, 'id'));
+
+  const toggleSort = (field) => {
+    const pairs = {
+      date: ['date-asc', 'date-desc'],
+      code: ['code-asc', 'code-desc'],
+      material: ['material-asc', 'material-desc'],
+      purpose: ['purpose-asc', 'purpose-desc'],
+      quantity: ['quantity-asc', 'quantity-desc'],
+      user: ['user-asc', 'user-desc']
+    };
+    const [ascending, descending] = pairs[field];
+    setSortBy(current => current === ascending ? descending : ascending);
+  };
+
+  const sortIcon = (field) => {
+    const pairs = {
+      date: ['date-asc', 'date-desc'],
+      code: ['code-asc', 'code-desc'],
+      material: ['material-asc', 'material-desc'],
+      purpose: ['purpose-asc', 'purpose-desc'],
+      quantity: ['quantity-asc', 'quantity-desc'],
+      user: ['user-asc', 'user-desc']
+    };
+    if (sortBy === pairs[field][0]) return <ArrowUp className="w-3 h-3" />;
+    if (sortBy === pairs[field][1]) return <ArrowDown className="w-3 h-3" />;
+    return <ArrowUpDown className="w-3 h-3 opacity-60" />;
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -154,8 +209,8 @@ export default function StockOutPage() {
         </button>
       </div>
 
-      <div className="glass-panel p-4">
-        <div className="relative">
+      <div className="glass-panel p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
           <input
             type="text"
@@ -165,6 +220,50 @@ export default function StockOutPage() {
             className="w-full pl-10 pr-4 py-2 text-xs bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 rounded-xl border border-transparent focus:border-rose-500 focus:outline-none"
           />
         </div>
+        <select
+          value={materialFilter}
+          onChange={(e) => setMaterialFilter(e.target.value)}
+          aria-label="Filter transaksi berdasarkan bahan baku"
+          className="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        >
+          <option value="">Semua Bahan Baku</option>
+          {materialFilterOptions.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <input
+          type="date"
+          value={dateFrom}
+          max={dateTo || undefined}
+          onChange={(e) => setDateFrom(e.target.value)}
+          aria-label="Tanggal barang keluar mulai"
+          className="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        />
+        <input
+          type="date"
+          value={dateTo}
+          min={dateFrom || undefined}
+          onChange={(e) => setDateTo(e.target.value)}
+          aria-label="Tanggal barang keluar sampai"
+          className="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        />
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          aria-label="Urutkan transaksi barang keluar"
+          className="w-full px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        >
+          <option value="date-desc">Tanggal terbaru</option>
+          <option value="date-asc">Tanggal terlama</option>
+          <option value="code-asc">Kode transaksi A-Z</option>
+          <option value="code-desc">Kode transaksi Z-A</option>
+          <option value="material-asc">Bahan baku A-Z</option>
+          <option value="material-desc">Bahan baku Z-A</option>
+          <option value="purpose-asc">Keperluan A-Z</option>
+          <option value="purpose-desc">Keperluan Z-A</option>
+          <option value="quantity-desc">Jumlah terbesar</option>
+          <option value="quantity-asc">Jumlah terkecil</option>
+          <option value="user-asc">Petugas A-Z</option>
+          <option value="user-desc">Petugas Z-A</option>
+        </select>
       </div>
 
       {/* Table */}
@@ -173,12 +272,12 @@ export default function StockOutPage() {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-slate-500 font-bold uppercase text-[10px]">
               <tr>
-                <th className="py-3 px-4">Tanggal</th>
-                <th className="py-3 px-4">Kode Transaksi</th>
-                <th className="py-3 px-4">Bahan Baku</th>
-                <th className="py-3 px-4">Keperluan Produksi</th>
-                <th className="py-3 px-4">Jumlah Keluar</th>
-                <th className="py-3 px-4">Petugas</th>
+                <th className="py-3 px-4"><button type="button" onClick={() => toggleSort('date')} className="inline-flex items-center gap-1">Tanggal {sortIcon('date')}</button></th>
+                <th className="py-3 px-4"><button type="button" onClick={() => toggleSort('code')} className="inline-flex items-center gap-1">Kode Transaksi {sortIcon('code')}</button></th>
+                <th className="py-3 px-4"><button type="button" onClick={() => toggleSort('material')} className="inline-flex items-center gap-1">Bahan Baku {sortIcon('material')}</button></th>
+                <th className="py-3 px-4"><button type="button" onClick={() => toggleSort('purpose')} className="inline-flex items-center gap-1">Keperluan Produksi {sortIcon('purpose')}</button></th>
+                <th className="py-3 px-4"><button type="button" onClick={() => toggleSort('quantity')} className="inline-flex items-center gap-1">Jumlah Keluar {sortIcon('quantity')}</button></th>
+                <th className="py-3 px-4"><button type="button" onClick={() => toggleSort('user')} className="inline-flex items-center gap-1">Petugas {sortIcon('user')}</button></th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
@@ -202,6 +301,13 @@ export default function StockOutPage() {
                   </td>
                 </tr>
               ))}
+              {filteredTransactions.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-slate-400">
+                    Tidak ada transaksi barang keluar yang sesuai filter.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
