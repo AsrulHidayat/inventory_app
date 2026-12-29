@@ -10,13 +10,22 @@ const generatePoNumber = async () => {
   const d = String(now.getDate()).padStart(2, '0');
   const prefix = `PO-${y}${m}${d}`;
 
-  const countToday = await prisma.purchaseOrder.count({
+  const existingPos = await prisma.purchaseOrder.findMany({
     where: {
-      poNumber: { startsWith: prefix }
-    }
+      poNumber: { startsWith: `${prefix}-` }
+    },
+    select: { poNumber: true }
   });
 
-  return `${prefix}-${String(countToday + 1).padStart(3, '0')}`;
+  let maxSeq = 0;
+  for (const po of existingPos) {
+    const seqPart = Number(po.poNumber.slice(prefix.length + 1));
+    if (Number.isInteger(seqPart) && seqPart > maxSeq) {
+      maxSeq = seqPart;
+    }
+  }
+
+  return `${prefix}-${String(maxSeq + 1).padStart(3, '0')}`;
 };
 
 // Ambil semua daftar PO (filter umkmId jika ada)
