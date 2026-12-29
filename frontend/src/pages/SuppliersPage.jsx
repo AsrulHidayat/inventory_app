@@ -73,7 +73,7 @@ export default function SuppliersPage() {
         email: '',
         address: '',
         notes: '',
-        selectedCategories: ['Tepung'],
+        selectedCategories: [],
       });
     }
     setNewCatInput('');
@@ -326,6 +326,7 @@ export default function SuppliersPage() {
               <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <input
                   type="text"
+                  required={formData.selectedCategories.length === 0}
                   value={newCatInput}
                   onChange={(e) => setNewCatInput(e.target.value)}
                   placeholder="Ketik nama kategori (contoh: Tepung, Kemasan)..."

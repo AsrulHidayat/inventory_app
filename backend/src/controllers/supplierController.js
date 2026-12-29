@@ -2,6 +2,33 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+const normalizeCategories = (categories) => {
+  if (Array.isArray(categories)) {
+    return categories
+      .filter(category => typeof category === 'string')
+      .map(category => category.trim())
+      .filter(Boolean);
+  }
+
+  if (typeof categories !== 'string') {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(categories);
+    if (Array.isArray(parsed)) {
+      return normalizeCategories(parsed);
+    }
+  } catch (error) {
+    // Treat plain text as a comma-separated category list.
+  }
+
+  return categories
+    .split(',')
+    .map(category => category.trim())
+    .filter(Boolean);
+};
+
 export const getSuppliers = async (req, res) => {
   try {
     const { umkmId } = req.query;
@@ -55,6 +82,14 @@ export const getSuppliers = async (req, res) => {
 export const createSupplier = async (req, res) => {
   const { code, name, address, phone, email, notes, categories, umkmId } = req.body;
   try {
+    const normalizedCategories = normalizeCategories(categories);
+    if (normalizedCategories.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kategori supplier wajib diisi.'
+      });
+    }
+
     const targetUmkmId = umkmId ? Number(umkmId) : (req.user?.umkmId || null);
 
     let validUmkmId = null;
@@ -74,9 +109,7 @@ export const createSupplier = async (req, res) => {
       supCode = `SUP-${String(count + 1).padStart(3, '0')}`;
     }
 
-    const catString = Array.isArray(categories) 
-      ? JSON.stringify(categories) 
-      : (typeof categories === 'string' ? categories : null);
+    const catString = JSON.stringify(normalizedCategories);
 
     const supplier = await prisma.supplier.create({
       data: {
@@ -91,7 +124,7 @@ export const createSupplier = async (req, res) => {
       }
     });
 
-    let categoriesList = Array.isArray(categories) ? categories : [];
+    let categoriesList = normalizedCategories;
 
     return res.status(201).json({ 
       success: true, 
@@ -108,9 +141,15 @@ export const updateSupplier = async (req, res) => {
   const { id } = req.params;
   const { code, name, address, phone, email, notes, categories, umkmId } = req.body;
   try {
-    const catString = Array.isArray(categories) 
-      ? JSON.stringify(categories) 
-      : (typeof categories === 'string' ? categories : null);
+    const normalizedCategories = normalizeCategories(categories);
+    if (normalizedCategories.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kategori supplier wajib diisi.'
+      });
+    }
+
+    const catString = JSON.stringify(normalizedCategories);
 
     const targetId = Number(id);
 
@@ -145,7 +184,7 @@ export const updateSupplier = async (req, res) => {
       data: updateData
     });
 
-    let categoriesList = Array.isArray(categories) ? categories : [];
+    let categoriesList = normalizedCategories;
 
     return res.json({ 
       success: true, 

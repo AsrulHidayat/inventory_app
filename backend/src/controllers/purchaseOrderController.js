@@ -294,6 +294,93 @@ export const updatePurchaseOrderStatus = async (req, res) => {
   }
 };
 
+// Perbarui detail PO Draft/Sent tanpa mengubah status
+export const updatePurchaseOrder = async (req, res) => {
+  const { id } = req.params;
+  const { supplierId, umkmId, notes, items, status } = req.body;
+
+  if (!supplierId || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Supplier dan minimal 1 bahan baku wajib dipilih.'
+    });
+  }
+
+  try {
+    const existingPo = await prisma.purchaseOrder.findUnique({
+      where: { id: Number(id) }
+    });
+
+    if (!existingPo) {
+      return res.status(404).json({ success: false, message: 'Purchase Order tidak ditemukan.' });
+    }
+
+    if (!['DRAFT', 'SENT'].includes(existingPo.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'PO yang sudah diterima atau dibatalkan tidak dapat diedit.'
+      });
+    }
+
+    const supplier = await prisma.supplier.findUnique({ where: { id: Number(supplierId) } });
+    if (!supplier) {
+      return res.status(404).json({ success: false, message: 'Supplier tidak ditemukan.' });
+    }
+
+    const formattedItems = items.map(item => {
+      const quantity = Math.max(1, Number(item.quantity) || 1);
+      const unitPrice = Number(item.unitPrice) || 0;
+      return {
+        materialId: item.materialId ? Number(item.materialId) : null,
+        itemName: item.itemName || null,
+        category: item.category || null,
+        unit: item.unit || 'Kg',
+        quantity,
+        unitPrice,
+        subtotal: quantity * unitPrice
+      };
+    });
+
+    const totalEstimatedCost = formattedItems.reduce((sum, item) => sum + item.subtotal, 0);
+    const resolvedUmkmId = umkmId ? Number(umkmId) : existingPo.umkmId;
+    const nextStatus = status === 'SENT' ? 'SENT' : existingPo.status;
+
+    const updatedPo = await prisma.$transaction(async (tx) => {
+      await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: Number(id) } });
+
+      return tx.purchaseOrder.update({
+        where: { id: Number(id) },
+        data: {
+          supplierId: Number(supplierId),
+          umkmId: resolvedUmkmId,
+          notes: notes || '',
+          totalEstimatedCost,
+          status: nextStatus,
+          sentAt: nextStatus === 'SENT' && !existingPo.sentAt ? new Date() : existingPo.sentAt,
+          items: {
+            create: formattedItems
+          }
+        },
+        include: {
+          supplier: true,
+          umkm: true,
+          user: { select: { id: true, name: true } },
+          items: { include: { material: true } }
+        }
+      });
+    });
+
+    return res.json({
+      success: true,
+      message: `Purchase Order ${existingPo.poNumber} berhasil diperbarui.`,
+      data: updatedPo
+    });
+  } catch (error) {
+    console.error('Error updatePurchaseOrder:', error);
+    return res.status(500).json({ success: false, message: 'Gagal memperbarui Purchase Order.' });
+  }
+};
+
 // Hapus PO
 export const deletePurchaseOrder = async (req, res) => {
   const { id } = req.params;

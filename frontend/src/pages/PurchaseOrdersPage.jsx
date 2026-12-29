@@ -14,7 +14,8 @@ import {
   PackagePlus,
   Search,
   Sparkles,
-  X
+  X,
+  Edit
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -79,6 +80,7 @@ export default function PurchaseOrdersPage() {
 
   // Modal Create PO
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingPo, setEditingPo] = useState(null);
   const [selectedSupplierId, setSelectedSupplierId] = useState('');
   const [poNotes, setPoNotes] = useState('');
   const [poItems, setPoItems] = useState([]);
@@ -154,6 +156,7 @@ export default function PurchaseOrdersPage() {
   }, [candidates]);
 
   const openCreateModalEmpty = () => {
+    setEditingPo(null);
     const defaultSupId = suppliers[0]?.id ? String(suppliers[0].id) : '';
     setSelectedSupplierId(defaultSupId);
     setPoNotes('');
@@ -162,6 +165,7 @@ export default function PurchaseOrdersPage() {
   };
 
   const openCreateFromGroup = (group) => {
+    setEditingPo(null);
     setSelectedSupplierId(group.supplierId ? String(group.supplierId) : (suppliers[0]?.id ? String(suppliers[0].id) : ''));
     setPoItems(
       group.items.map(mat => ({
@@ -171,6 +175,21 @@ export default function PurchaseOrdersPage() {
       }))
     );
     setPoNotes('Mohon segera diproses untuk pengisian ulang stok bahan baku kritis.');
+    setIsCreateOpen(true);
+  };
+
+  const openEditModal = (po) => {
+    setEditingPo(po);
+    setSelectedSupplierId(String(po.supplierId));
+    setPoNotes(po.notes || '');
+    setPoItems(po.items.map(item => ({
+      materialId: item.materialId || '',
+      itemName: item.material?.name || item.itemName || '',
+      category: item.category || item.material?.category || '',
+      unit: item.unit || item.material?.unit || 'Kg',
+      quantity: item.quantity,
+      unitPrice: item.unitPrice || 0
+    })));
     setIsCreateOpen(true);
   };
 
@@ -258,20 +277,25 @@ export default function PurchaseOrdersPage() {
         items: poItems
       };
 
-      const res = await api.post('/purchase-orders', payload);
+      const res = editingPo
+        ? await api.put(`/purchase-orders/${editingPo.id}`, payload)
+        : await api.post('/purchase-orders', payload);
       if (res.data?.success) {
         Swal.fire({
           icon: 'success',
-          title: initialStatus === 'SENT' ? 'PO Dibuat & Ditandai Dikirim!' : 'PO Disimpan sebagai Draft!',
+          title: editingPo
+            ? 'PO Berhasil Diperbarui!'
+            : (initialStatus === 'SENT' ? 'PO Dibuat & Ditandai Dikirim!' : 'PO Disimpan sebagai Draft!'),
           text: res.data.message,
           timer: 1800,
           showConfirmButton: false
         });
         setIsCreateOpen(false);
+        setEditingPo(null);
         fetchAllData();
       }
     } catch (err) {
-      console.error('Error creating PO:', err);
+      console.error('Error saving PO:', err);
       Swal.fire('Gagal', err.response?.data?.message || 'Gagal menyimpan Purchase Order.', 'error');
     }
   };
@@ -705,6 +729,16 @@ export default function PurchaseOrdersPage() {
                             <Eye className="w-3.5 h-3.5" />
                           </button>
 
+                          {['DRAFT', 'SENT'].includes(po.status) && (
+                            <button
+                              onClick={() => openEditModal(po)}
+                              className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400"
+                              title="Edit Purchase Order"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
                           {po.status !== 'RECEIVED' && (
                             <button
                               onClick={() => handleDeletePo(po)}
@@ -733,10 +767,16 @@ export default function PurchaseOrdersPage() {
               <div className="flex items-center gap-2">
                 <PackagePlus className="w-5 h-5 text-amber-500" />
                 <h3 className="text-base font-extrabold text-slate-800 dark:text-slate-100">
-                  Buat Purchase Order (PO) Restok
+                  {editingPo ? `Edit Purchase Order: ${editingPo.poNumber}` : 'Buat Purchase Order (PO) Restok'}
                 </h3>
               </div>
-              <button onClick={() => setIsCreateOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+              <button
+                onClick={() => {
+                  setIsCreateOpen(false);
+                  setEditingPo(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
                 <X className="w-4 h-4 text-slate-500" />
               </button>
             </div>
@@ -869,22 +909,26 @@ export default function PurchaseOrdersPage() {
 
             <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
               <button
-                onClick={() => setIsCreateOpen(false)}
+                onClick={() => {
+                  setIsCreateOpen(false);
+                  setEditingPo(null);
+                }}
                 className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold"
               >
                 Batal
               </button>
               <button
-                onClick={() => handleSavePo('DRAFT')}
+                onClick={() => handleSavePo(editingPo ? editingPo.status : 'DRAFT')}
                 className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold"
               >
-                Simpan Draft
+                {editingPo ? 'Simpan Perubahan' : 'Simpan Draft'}
               </button>
               <button
                 onClick={() => handleSavePo('SENT')}
                 className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5"
               >
-                <Send className="w-3.5 h-3.5" /> Simpan & Tandai Dikirim
+                <Send className="w-3.5 h-3.5" />
+                {editingPo ? 'Simpan & Tandai Dikirim' : 'Simpan & Tandai Dikirim'}
               </button>
             </div>
           </div>

@@ -3,6 +3,7 @@ import {
   getPurchaseOrders,
   getRestockCandidates,
   createPurchaseOrder,
+  updatePurchaseOrder,
   updatePurchaseOrderStatus,
   deletePurchaseOrder
 } from '../controllers/purchaseOrderController.js';
@@ -15,6 +16,7 @@ router.use(authenticateToken);
 router.get('/', getPurchaseOrders);
 router.get('/restock-candidates', getRestockCandidates);
 router.post('/', createPurchaseOrder);
+router.put('/:id', updatePurchaseOrder);
 router.patch('/:id/status', updatePurchaseOrderStatus);
 router.delete('/:id', deletePurchaseOrder);
 
