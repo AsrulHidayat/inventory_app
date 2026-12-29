@@ -15,7 +15,10 @@ import {
   Search,
   Sparkles,
   X,
-  Edit
+  Edit,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -49,6 +52,16 @@ const formatDateIndo = (dateValue) => {
     month: 'short',
     year: 'numeric'
   });
+};
+
+const getLocalDateKey = (dateValue) => {
+  if (!dateValue) return '';
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return '';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 };
 
 const parseSupplierCategories = (supplier) => {
@@ -92,6 +105,11 @@ export default function PurchaseOrdersPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [supplierFilter, setSupplierFilter] = useState('ALL');
+  const [itemFilter, setItemFilter] = useState('ALL');
+  const [dateFromFilter, setDateFromFilter] = useState('');
+  const [dateToFilter, setDateToFilter] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
 
   // Modal Create PO
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -366,31 +384,6 @@ export default function PurchaseOrdersPage() {
     }
   };
 
-  const handleDeletePo = async (po) => {
-    const result = await Swal.fire({
-      title: 'Hapus Purchase Order?',
-      text: `PO ${po.poNumber} akan dihapus permanen.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#EF4444',
-      confirmButtonText: 'Ya, Hapus',
-      cancelButtonText: 'Batal'
-    });
-
-    if (!result.isConfirmed) return;
-
-    try {
-      const res = await api.delete(`/purchase-orders/${po.id}`);
-      if (res.data?.success) {
-        Swal.fire('Terhapus!', res.data.message, 'success');
-        setDetailPo(null);
-        fetchAllData();
-      }
-    } catch (err) {
-      Swal.fire('Gagal', err.response?.data?.message || 'Gagal menghapus PO.', 'error');
-    }
-  };
-
   // Format pesan WhatsApp resmi untuk dikirim ke supplier
   const handleSendWhatsApp = async (po) => {
     const storeName = po.umkm?.name || user?.umkm?.name || 'UMKM Toko Kue';
@@ -508,14 +501,105 @@ export default function PurchaseOrdersPage() {
     doc.save(`${po.poNumber}.pdf`);
   };
 
+  const itemFilterOptions = [...new Set(
+    purchaseOrders.flatMap(po =>
+      po.items.map(item => item.material?.name || item.itemName).filter(Boolean)
+    )
+  )].sort((a, b) => a.localeCompare(b, 'id'));
+
   const filteredPos = purchaseOrders.filter(po => {
-    const matchesSearch =
-      po.poNumber.toLowerCase().includes(search.toLowerCase()) ||
-      (po.supplier?.name || '').toLowerCase().includes(search.toLowerCase()) ||
-      po.items.some(i => ((i.material?.name || i.itemName || '').toLowerCase().includes(search.toLowerCase())));
+    const normalizedSearch = search.trim().toLowerCase();
+    const matchesSearch = !normalizedSearch ||
+      po.poNumber.toLowerCase().includes(normalizedSearch) ||
+      (po.supplier?.name || '').toLowerCase().includes(normalizedSearch) ||
+      po.items.some(item =>
+        ((item.material?.name || item.itemName || '').toLowerCase().includes(normalizedSearch))
+      );
     const matchesStatus = statusFilter === 'ALL' || po.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesSupplier = supplierFilter === 'ALL' || String(po.supplierId) === supplierFilter;
+    const matchesItem = itemFilter === 'ALL' || po.items.some(item =>
+      (item.material?.name || item.itemName || '') === itemFilter
+    );
+    const orderDate = getLocalDateKey(po.orderDate);
+    const matchesDateFrom = !dateFromFilter || (orderDate && orderDate >= dateFromFilter);
+    const matchesDateTo = !dateToFilter || (orderDate && orderDate <= dateToFilter);
+    return matchesSearch && matchesStatus && matchesSupplier && matchesItem && matchesDateFrom && matchesDateTo;
   });
+
+  const sortedPos = [...filteredPos].sort((a, b) => {
+    switch (sortBy) {
+      case 'oldest':
+        return new Date(a.orderDate).getTime() - new Date(b.orderDate).getTime();
+      case 'po-asc':
+        return a.poNumber.localeCompare(b.poNumber, undefined, { numeric: true });
+      case 'po-desc':
+        return b.poNumber.localeCompare(a.poNumber, undefined, { numeric: true });
+      case 'supplier-asc':
+        return (a.supplier?.name || '').localeCompare(b.supplier?.name || '', 'id');
+      case 'supplier-desc':
+        return (b.supplier?.name || '').localeCompare(a.supplier?.name || '', 'id');
+      case 'items-asc':
+        return a.items.length - b.items.length;
+      case 'items-desc':
+        return b.items.length - a.items.length;
+      case 'status':
+        return (STATUS_CONFIG[a.status]?.label || a.status)
+          .localeCompare(STATUS_CONFIG[b.status]?.label || b.status, 'id');
+      case 'status-desc':
+        return (STATUS_CONFIG[b.status]?.label || b.status)
+          .localeCompare(STATUS_CONFIG[a.status]?.label || a.status, 'id');
+      case 'newest':
+      default:
+        return new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime();
+    }
+  });
+
+  const toggleSort = (column) => {
+    const sortPairs = {
+      date: ['oldest', 'newest'],
+      po: ['po-asc', 'po-desc'],
+      supplier: ['supplier-asc', 'supplier-desc'],
+      items: ['items-asc', 'items-desc'],
+      status: ['status', 'status-desc']
+    };
+    const [ascending, descending] = sortPairs[column];
+    setSortBy(current => current === ascending ? descending : ascending);
+  };
+
+  const renderSortIcon = (column) => {
+    const ascendingSorts = {
+      date: 'oldest',
+      po: 'po-asc',
+      supplier: 'supplier-asc',
+      items: 'items-asc',
+      status: 'status'
+    };
+    const descendingSorts = {
+      date: 'newest',
+      po: 'po-desc',
+      supplier: 'supplier-desc',
+      items: 'items-desc',
+      status: 'status-desc'
+    };
+
+    if (sortBy === ascendingSorts[column]) {
+      return <ArrowUp className="w-3 h-3" />;
+    }
+    if (sortBy === descendingSorts[column]) {
+      return <ArrowDown className="w-3 h-3" />;
+    }
+    return <ArrowUpDown className="w-3 h-3 opacity-60" />;
+  };
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
+    setSupplierFilter('ALL');
+    setItemFilter('ALL');
+    setDateFromFilter('');
+    setDateToFilter('');
+    setSortBy('newest');
+  };
 
   const stats = {
     total: purchaseOrders.length,
@@ -627,7 +711,8 @@ export default function PurchaseOrdersPage() {
       )}
 
       {/* Filter & Search Bar */}
-      <div className="glass-panel p-4 flex flex-col sm:flex-row gap-3 items-center justify-between">
+      <div className="glass-panel p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
         <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
@@ -654,6 +739,83 @@ export default function PurchaseOrdersPage() {
             </button>
           ))}
         </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <select
+            value={supplierFilter}
+            onChange={(e) => setSupplierFilter(e.target.value)}
+            aria-label="Filter berdasarkan supplier"
+            className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+          >
+            <option value="ALL">Semua Supplier</option>
+            {suppliers.map(supplier => (
+              <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+            ))}
+          </select>
+
+          <select
+            value={itemFilter}
+            onChange={(e) => setItemFilter(e.target.value)}
+            aria-label="Filter berdasarkan item restok"
+            className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+          >
+            <option value="ALL">Semua Item</option>
+            {itemFilterOptions.map(itemName => (
+              <option key={itemName} value={itemName}>{itemName}</option>
+            ))}
+          </select>
+
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="Urutkan Purchase Order"
+            className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+          >
+            <option value="newest">Tanggal: Terbaru</option>
+            <option value="oldest">Tanggal: Terlama</option>
+            <option value="po-asc">No. PO: A-Z</option>
+            <option value="po-desc">No. PO: Z-A</option>
+            <option value="supplier-asc">Supplier: A-Z</option>
+            <option value="supplier-desc">Supplier: Z-A</option>
+            <option value="items-asc">Item: Paling Sedikit</option>
+            <option value="items-desc">Item: Paling Banyak</option>
+            <option value="status">Status: A-Z</option>
+            <option value="status-desc">Status: Z-A</option>
+          </select>
+
+          <label className="flex items-center gap-2 px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <span className="text-slate-500 whitespace-nowrap">Dari</span>
+            <input
+              type="date"
+              value={dateFromFilter}
+              max={dateToFilter || undefined}
+              onChange={(e) => setDateFromFilter(e.target.value)}
+              aria-label="Tanggal PO mulai"
+              className="min-w-0 w-full bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none"
+            />
+          </label>
+
+          <label className="flex items-center gap-2 px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <span className="text-slate-500 whitespace-nowrap">Sampai</span>
+            <input
+              type="date"
+              value={dateToFilter}
+              min={dateFromFilter || undefined}
+              onChange={(e) => setDateToFilter(e.target.value)}
+              aria-label="Tanggal PO sampai"
+              className="min-w-0 w-full bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+          >
+            Reset Filter & Urutan
+          </button>
+        </div>
       </div>
 
       {/* PO List Table */}
@@ -662,10 +824,51 @@ export default function PurchaseOrdersPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                <th className="py-3.5 px-4">No. PO & Tanggal</th>
-                <th className="py-3.5 px-4">Supplier</th>
-                <th className="py-3.5 px-4">Item Restok</th>
-                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('po')}
+                      className="inline-flex items-center gap-1 hover:text-amber-600"
+                    >
+                      No. PO {renderSortIcon('po')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('date')}
+                      className="inline-flex items-center gap-1 hover:text-amber-600"
+                    >
+                      Tanggal {renderSortIcon('date')}
+                    </button>
+                  </div>
+                </th>
+                <th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('supplier')}
+                    className="inline-flex items-center gap-1 hover:text-amber-600"
+                  >
+                    Supplier {renderSortIcon('supplier')}
+                  </button>
+                </th>
+                <th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('items')}
+                    className="inline-flex items-center gap-1 hover:text-amber-600"
+                  >
+                    Item Restok {renderSortIcon('items')}
+                  </button>
+                </th>
+                <th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('status')}
+                    className="inline-flex items-center gap-1 hover:text-amber-600"
+                  >
+                    Status {renderSortIcon('status')}
+                  </button>
+                </th>
                 <th className="py-3.5 px-4 text-right">Aksi Pengiriman & Status</th>
               </tr>
             </thead>
@@ -676,14 +879,16 @@ export default function PurchaseOrdersPage() {
                     Memuat daftar Purchase Order...
                   </td>
                 </tr>
-              ) : filteredPos.length === 0 ? (
+              ) : sortedPos.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-10 text-center text-slate-400">
-                    Belum ada data Purchase Order. Klik <strong>Buat PO Baru</strong> atau gunakan saran restok cepat di atas.
+                    {purchaseOrders.length === 0
+                      ? <>Belum ada data Purchase Order. Klik <strong>Buat PO Baru</strong> atau gunakan saran restok cepat di atas.</>
+                      : 'Tidak ada Purchase Order yang sesuai dengan filter.'}
                   </td>
                 </tr>
               ) : (
-                filteredPos.map(po => {
+                sortedPos.map(po => {
                   const stCfg = STATUS_CONFIG[po.status] || STATUS_CONFIG.DRAFT;
                   return (
                     <tr key={po.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40 transition-colors">
@@ -766,13 +971,13 @@ export default function PurchaseOrdersPage() {
                             </button>
                           )}
 
-                          {po.status !== 'RECEIVED' && (
+                          {['DRAFT', 'SENT'].includes(po.status) && (
                             <button
-                              onClick={() => handleDeletePo(po)}
+                              onClick={() => handleUpdateStatus(po, 'CANCELLED')}
                               className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 dark:text-rose-400"
-                              title="Hapus PO"
+                              title="Batalkan PO"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <XCircle className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
