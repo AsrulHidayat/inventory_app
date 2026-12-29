@@ -16,13 +16,6 @@ build/
 frontend/dist/
 backend/dist/
 
-# SQLite Database Files
-*.db
-*.db-journal
-*.sqlite
-*.sqlite-journal
-backend/prisma/dev.db
-backend/prisma/dev.db-journal
 
 # Logs
 *.log
