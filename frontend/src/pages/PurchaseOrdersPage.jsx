@@ -69,7 +69,9 @@ const normalizeWhatsAppPhone = (phone) => {
   let digits = String(phone || '').replace(/[^0-9]/g, '');
   if (!digits) return '';
 
-  if (digits.startsWith('0')) {
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('0')) {
     digits = `62${digits.slice(1)}`;
   } else if (digits.startsWith('8')) {
     digits = `62${digits}`;
@@ -427,19 +429,17 @@ export default function PurchaseOrdersPage() {
       return;
     }
 
-    const waUrl = `https://api.whatsapp.com/send/?phone=${phone}&text=${encodeURIComponent(message)}&type=phone&app_absent=0`;
-    const whatsappWindow = window.open(waUrl, '_blank');
+    const waUrl = `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`;
+    const whatsappWindow = window.open(waUrl, 'whatsappWeb');
 
     if (!whatsappWindow) {
       Swal.fire(
-        'Popup Diblokir',
-        'Izinkan popup untuk membuka WhatsApp di tab baru.',
+        'WhatsApp Tidak Dapat Dibuka',
+        'Izinkan popup untuk membuka chat WhatsApp di tab terpisah.',
         'warning'
       );
       return;
     }
-
-    whatsappWindow.opener = null;
 
     if (po.status === 'DRAFT') {
       try {
