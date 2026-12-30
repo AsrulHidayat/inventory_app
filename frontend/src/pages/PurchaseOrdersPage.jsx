@@ -64,19 +64,42 @@ const getLocalDateKey = (dateValue) => {
   return `${year}-${month}-${day}`;
 };
 
-const parseSupplierCategories = (supplier) => {
+const getSupplierCategoryDetails = (supplier) => {
+  if (Array.isArray(supplier?.categoryDetails) && supplier.categoryDetails.length > 0) {
+    return supplier.categoryDetails.map(c => ({
+      name: String(c.name || '').trim(),
+      price: Number(c.price) || 0,
+      unit: String(c.unit || 'Kg').trim() || 'Kg'
+    })).filter(c => c.name);
+  }
   if (!supplier?.categories) return [];
   try {
     const parsed = JSON.parse(supplier.categories);
-    if (Array.isArray(parsed)) return parsed.map(c => String(c).trim().toLowerCase());
+    if (Array.isArray(parsed)) {
+      return parsed.map(c => {
+        if (typeof c === 'string') return { name: c.trim(), price: 0, unit: 'Kg' };
+        if (c && typeof c === 'object') {
+          return {
+            name: String(c.name || c.category || '').trim(),
+            price: Number(c.price) || 0,
+            unit: String(c.unit || 'Kg').trim() || 'Kg'
+          };
+        }
+        return null;
+      }).filter(c => c && c.name);
+    }
   } catch {
     // fallback comma-separated
   }
   return String(supplier.categories)
     .split(',')
-    .map(c => c.trim().toLowerCase())
-    .filter(Boolean);
+    .map(c => c.trim())
+    .filter(Boolean)
+    .map(name => ({ name, price: 0, unit: 'Kg' }));
 };
+
+const parseSupplierCategories = (supplier) =>
+  getSupplierCategoryDetails(supplier).map(c => c.name.toLowerCase());
 
 const normalizeWhatsAppPhone = (phone) => {
   let digits = String(phone || '').replace(/[^0-9]/g, '');
@@ -247,23 +270,26 @@ export default function PurchaseOrdersPage() {
 
   const handleAddItemRow = () => {
     const sup = suppliers.find(s => s.id === Number(selectedSupplierId));
-    const supCats = parseSupplierCategories(sup);
-    const defaultCat = supCats.length > 0 ? supCats[0] : 'Tepung';
+    const supCatDetails = getSupplierCategoryDetails(sup);
+    const defaultCatObj = supCatDetails[0] || { name: 'Tepung', price: 0, unit: 'Kg' };
 
     setPoItems(prev => [
       ...prev,
       {
         materialId: '',
-        itemName: defaultCat,
-        category: defaultCat,
-        unit: 'Kg',
+        itemName: defaultCatObj.name,
+        category: defaultCatObj.name,
+        unit: defaultCatObj.unit || 'Kg',
         quantity: 10,
-        unitPrice: 0
+        unitPrice: defaultCatObj.price || 0
       }
     ]);
   };
 
   const handleItemChange = (index, field, value) => {
+    const sup = suppliers.find(s => s.id === Number(selectedSupplierId));
+    const supCatDetails = getSupplierCategoryDetails(sup);
+
     setPoItems(prev =>
       prev.map((item, idx) => {
         if (idx !== index) return item;
@@ -280,6 +306,18 @@ export default function PurchaseOrdersPage() {
             unit: mat ? mat.unit : item.unit,
             unitPrice: mat ? mat.price : item.unitPrice,
             quantity: mat ? Math.max(1, (mat.minStock * 2) - mat.currentStock) : item.quantity
+          };
+        }
+        if (field === 'category') {
+          const matchedCat = supCatDetails.find(
+            c => c.name.toLowerCase() === String(value || '').toLowerCase()
+          );
+          return {
+            ...item,
+            category: value,
+            itemName: value,
+            unit: matchedCat?.unit || item.unit || 'Kg',
+            unitPrice: matchedCat && matchedCat.price > 0 ? matchedCat.price : item.unitPrice
           };
         }
         return { ...item, [field]: field === 'quantity' ? Number(value) : value };
@@ -1089,70 +1127,78 @@ export default function PurchaseOrdersPage() {
                   <div className="space-y-2">
                     {poItems.map((item, idx) => {
                       const sup = suppliers.find(s => s.id === Number(selectedSupplierId));
-                      const supCats = sup?.categories
-                        ? (() => {
-                            try {
-                              const p = JSON.parse(sup.categories);
-                              return Array.isArray(p) ? p : [];
-                            } catch {
-                              return String(sup.categories).split(',').map(c => c.trim()).filter(Boolean);
-                            }
-                          })()
-                        : [];
-                      const catOptions = supCats.length > 0 ? supCats : ['Tepung', 'Dairy & Lemak', 'Minyak & Bumbu', 'Isian & Toping', 'Lainnya'];
+                      const supCatDetails = getSupplierCategoryDetails(sup);
+                      const catOptions = supCatDetails.length > 0
+                        ? supCatDetails.map(c => c.name)
+                        : ['Tepung', 'Dairy & Lemak', 'Minyak & Bumbu', 'Isian & Toping', 'Lainnya'];
+                      const matchedCatDetail = supCatDetails.find(
+                        c => c.name.toLowerCase() === String(item.category || catOptions[0] || '').toLowerCase()
+                      );
+                      const isUnitLocked = Boolean(matchedCatDetail?.unit);
 
                       return (
                         <div
                           key={idx}
-                          className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5"
                         >
-                          <div className="col-span-7">
-                            <select
-                              value={item.category || catOptions[0]}
-                              onChange={(e) => {
-                                handleItemChange(idx, 'category', e.target.value);
-                                handleItemChange(idx, 'itemName', e.target.value);
-                              }}
-                              className="w-full px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-semibold"
-                            >
-                              {catOptions.map(c => (
-                                <option key={c} value={c}>{c}</option>
-                              ))}
-                            </select>
+                          <div className="grid grid-cols-12 gap-2 items-center">
+                            <div className="col-span-6">
+                              <select
+                                value={item.category || catOptions[0]}
+                                onChange={(e) => handleItemChange(idx, 'category', e.target.value)}
+                                className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-semibold text-xs"
+                              >
+                                {catOptions.map(c => (
+                                  <option key={c} value={c}>{c}</option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="col-span-2">
+                              <input
+                                type="number"
+                                min="1"
+                                value={item.quantity}
+                                onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                                className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-bold text-xs"
+                                placeholder="Qty"
+                              />
+                            </div>
+
+                            <div className="col-span-3">
+                              <select
+                                value={item.unit || 'Kg'}
+                                disabled={isUnitLocked}
+                                title={isUnitLocked ? 'Satuan dipatenkan dari Data Supplier' : 'Pilih satuan'}
+                                onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
+                                className={`w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 font-semibold text-xs ${
+                                  isUnitLocked
+                                    ? 'bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 cursor-not-allowed'
+                                    : 'bg-white dark:bg-slate-900'
+                                }`}
+                              >
+                                {['Kg', 'Liter', 'Pcs', 'Bungkus', 'Kaleng', 'Sak', 'Dus', 'Gram', 'Botol', 'Pack'].map(u => (
+                                  <option key={u} value={u}>{u}</option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="col-span-1 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveItemRow(idx)}
+                                className="h-9 w-9 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
-                          <div className="col-span-2">
-                            <input
-                              type="number"
-                              min="1"
-                              value={item.quantity}
-                              onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                              className="w-full px-2 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-bold"
-                              placeholder="Qty"
-                            />
-                          </div>
-
-                          <div className="col-span-2">
-                            <select
-                              value={item.unit || 'Kg'}
-                              onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
-                              className="w-full px-2 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-semibold"
-                            >
-                              {['Kg', 'Liter', 'Pcs', 'Bungkus', 'Kaleng', 'Sak', 'Dus'].map(u => (
-                                <option key={u} value={u}>{u}</option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="col-span-1 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveItemRow(idx)}
-                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          {matchedCatDetail?.price > 0 && (
+                            <div className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold px-0.5">
+                              Paten: Rp {Number(matchedCatDetail.price).toLocaleString('id-ID')} / {matchedCatDetail.unit}
+                            </div>
+                          )}
                         </div>
                       );
                     })}

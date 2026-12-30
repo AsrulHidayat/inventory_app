@@ -28,6 +28,48 @@ const generatePoNumber = async () => {
   return `${prefix}-${String(maxSeq + 1).padStart(3, '0')}`;
 };
 
+// Gabungkan item PO yang produk/kategorinya sama agar tidak terduplikasi
+const mergePoItems = (items = []) => {
+  const mergedMap = new Map();
+
+  for (const item of items) {
+    const qty = Math.max(1, Number(item.quantity) || 1);
+    const unitPrice = Math.max(0, Number(item.unitPrice) || 0);
+    const matId = item.materialId ? Number(item.materialId) : null;
+    const itemName = item.itemName ? String(item.itemName).trim() : null;
+    const category = item.category ? String(item.category).trim() : null;
+    const unit = (item.unit ? String(item.unit).trim() : 'Kg') || 'Kg';
+
+    const key = matId
+      ? `mat:${matId}`
+      : `cat:${(category || itemName || '').toLowerCase()}|${unit.toLowerCase()}`;
+
+    if (mergedMap.has(key)) {
+      const existing = mergedMap.get(key);
+      const nextQty = existing.quantity + qty;
+      const nextPrice = existing.unitPrice > 0 ? existing.unitPrice : unitPrice;
+      mergedMap.set(key, {
+        ...existing,
+        quantity: nextQty,
+        unitPrice: nextPrice,
+        subtotal: nextQty * nextPrice
+      });
+    } else {
+      mergedMap.set(key, {
+        materialId: matId,
+        itemName: itemName || category,
+        category: category || itemName,
+        unit,
+        quantity: qty,
+        unitPrice,
+        subtotal: qty * unitPrice
+      });
+    }
+  }
+
+  return Array.from(mergedMap.values());
+};
+
 // Ambil semua daftar PO (filter umkmId jika ada)
 export const getPurchaseOrders = async (req, res) => {
   try {
@@ -124,24 +166,62 @@ export const createPurchaseOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'UMKM tidak valid untuk pembuatan PO.' });
     }
 
-    const formattedItems = items.map(item => {
-      const qty = Math.max(1, Number(item.quantity) || 1);
-      const unitPrice = Number(item.unitPrice) || 0;
-      const matId = item.materialId ? Number(item.materialId) : null;
-      return {
-        materialId: matId,
-        itemName: item.itemName || null,
-        category: item.category || null,
-        unit: item.unit || 'Kg',
-        quantity: qty,
-        unitPrice,
-        subtotal: qty * unitPrice
-      };
+    const formattedItems = mergePoItems(items);
+
+    const initialStatus = status === 'SENT' ? 'SENT' : 'DRAFT';
+
+    // Jika sudah ada PO DRAFT untuk supplier dan UMKM yang sama, gabungkan ke kode PO yang sama
+    const existingDraftPo = await prisma.purchaseOrder.findFirst({
+      where: {
+        supplierId: Number(supplierId),
+        umkmId: resolvedUmkmId,
+        status: 'DRAFT'
+      },
+      include: { items: true },
+      orderBy: { createdAt: 'desc' }
     });
+
+    if (existingDraftPo) {
+      const mergedItems = mergePoItems([...existingDraftPo.items, ...formattedItems]);
+      const totalEstimatedCost = mergedItems.reduce((sum, item) => sum + item.subtotal, 0);
+      const combinedNotes = [existingDraftPo.notes, notes]
+        .map(n => (n || '').trim())
+        .filter(Boolean)
+        .filter((v, idx, arr) => arr.indexOf(v) === idx)
+        .join(' | ');
+
+      const mergedPo = await prisma.$transaction(async (tx) => {
+        await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: existingDraftPo.id } });
+
+        return tx.purchaseOrder.update({
+          where: { id: existingDraftPo.id },
+          data: {
+            status: initialStatus,
+            sentAt: initialStatus === 'SENT' ? new Date() : existingDraftPo.sentAt,
+            totalEstimatedCost,
+            notes: combinedNotes,
+            items: {
+              create: mergedItems
+            }
+          },
+          include: {
+            supplier: true,
+            umkm: true,
+            user: { select: { id: true, name: true } },
+            items: { include: { material: true } }
+          }
+        });
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: `Item digabungkan ke Purchase Order ${existingDraftPo.poNumber} (supplier sama).`,
+        data: mergedPo
+      });
+    }
 
     const totalEstimatedCost = formattedItems.reduce((sum, item) => sum + item.subtotal, 0);
     const poNumber = await generatePoNumber();
-    const initialStatus = status === 'SENT' ? 'SENT' : 'DRAFT';
 
     const createdPo = await prisma.purchaseOrder.create({
       data: {
@@ -215,23 +295,48 @@ export const updatePurchaseOrderStatus = async (req, res) => {
 
           let targetMaterialId = item.materialId;
 
-          // Jika item PO adalah bahan baru (belum ada di Master Bahan Baku), buat otomatis sekarang
+          // Jika item PO belum terhubung ke Master Bahan Baku, cari dulu bahan dengan UMKM, supplier, dan kategori/nama yang sama
           if (!targetMaterialId) {
-            const newMatCode = `BHN-${Date.now().toString().slice(-4)}-${String(i + 1).padStart(2, '0')}`;
-            const createdMat = await tx.material.create({
-              data: {
-                code: newMatCode,
-                name: item.itemName || `Bahan PO ${i + 1}`,
-                category: item.category || 'Lainnya',
-                unit: item.unit || 'Kg',
-                minStock: 10,
-                price: item.unitPrice || 0,
-                currentStock: item.quantity,
+            const itemCategory = (item.category || 'Lainnya').trim();
+            const itemName = (item.itemName || `Bahan PO ${i + 1}`).trim();
+
+            const existingMaterial = await tx.material.findFirst({
+              where: {
+                umkmId: existingPo.umkmId,
                 supplierId: existingPo.supplierId,
-                umkmId: existingPo.umkmId
+                OR: [
+                  { category: itemCategory },
+                  { name: itemName }
+                ]
               }
             });
-            targetMaterialId = createdMat.id;
+
+            if (existingMaterial) {
+              targetMaterialId = existingMaterial.id;
+              await tx.material.update({
+                where: { id: targetMaterialId },
+                data: {
+                  currentStock: { increment: item.quantity },
+                  price: item.unitPrice > 0 ? item.unitPrice : existingMaterial.price
+                }
+              });
+            } else {
+              const newMatCode = `BHN-${Date.now().toString().slice(-4)}-${String(i + 1).padStart(2, '0')}`;
+              const createdMat = await tx.material.create({
+                data: {
+                  code: newMatCode,
+                  name: itemName,
+                  category: itemCategory,
+                  unit: item.unit || 'Kg',
+                  minStock: 10,
+                  price: item.unitPrice || 0,
+                  currentStock: item.quantity,
+                  supplierId: existingPo.supplierId,
+                  umkmId: existingPo.umkmId
+                }
+              });
+              targetMaterialId = createdMat.id;
+            }
           } else {
             await tx.material.update({
               where: { id: targetMaterialId },
@@ -336,19 +441,7 @@ export const updatePurchaseOrder = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Supplier tidak ditemukan.' });
     }
 
-    const formattedItems = items.map(item => {
-      const quantity = Math.max(1, Number(item.quantity) || 1);
-      const unitPrice = Number(item.unitPrice) || 0;
-      return {
-        materialId: item.materialId ? Number(item.materialId) : null,
-        itemName: item.itemName || null,
-        category: item.category || null,
-        unit: item.unit || 'Kg',
-        quantity,
-        unitPrice,
-        subtotal: quantity * unitPrice
-      };
-    });
+    const formattedItems = mergePoItems(items);
 
     const totalEstimatedCost = formattedItems.reduce((sum, item) => sum + item.subtotal, 0);
     const resolvedUmkmId = umkmId ? Number(umkmId) : existingPo.umkmId;

@@ -2,31 +2,52 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-const normalizeCategories = (categories) => {
+const normalizeCategoryItems = (categories) => {
+  let rawList = [];
+
   if (Array.isArray(categories)) {
-    return categories
-      .filter(category => typeof category === 'string')
-      .map(category => category.trim())
-      .filter(Boolean);
-  }
-
-  if (typeof categories !== 'string') {
-    return [];
-  }
-
-  try {
-    const parsed = JSON.parse(categories);
-    if (Array.isArray(parsed)) {
-      return normalizeCategories(parsed);
+    rawList = categories;
+  } else if (typeof categories === 'string') {
+    try {
+      const parsed = JSON.parse(categories);
+      if (Array.isArray(parsed)) {
+        rawList = parsed;
+      } else {
+        rawList = categories.split(',').map(c => c.trim()).filter(Boolean);
+      }
+    } catch {
+      rawList = categories.split(',').map(c => c.trim()).filter(Boolean);
     }
-  } catch (error) {
-    // Treat plain text as a comma-separated category list.
   }
 
-  return categories
-    .split(',')
-    .map(category => category.trim())
-    .filter(Boolean);
+  const dedupedMap = new Map();
+  for (const item of rawList) {
+    if (typeof item === 'string') {
+      const name = item.trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (!dedupedMap.has(key)) {
+        dedupedMap.set(key, { name, price: 0, unit: 'Kg' });
+      }
+    } else if (item && typeof item === 'object') {
+      const name = String(item.name || item.category || '').trim();
+      if (!name) continue;
+      const price = Math.max(0, Number(item.price) || 0);
+      const unit = String(item.unit || 'Kg').trim() || 'Kg';
+      dedupedMap.set(name.toLowerCase(), { name, price, unit });
+    }
+  }
+
+  return Array.from(dedupedMap.values());
+};
+
+const formatSupplierResponse = (supplier) => {
+  const categoryDetails = normalizeCategoryItems(supplier.categories);
+  return {
+    ...supplier,
+    categoryDetails,
+    categoriesList: categoryDetails.map(c => c.name)
+  };
 };
 
 export const getSuppliers = async (req, res) => {
@@ -53,24 +74,7 @@ export const getSuppliers = async (req, res) => {
       include: { _count: { select: { materials: true } } }
     });
 
-    const formatted = suppliers.map(s => {
-      let categoriesList = [];
-      if (s.categories) {
-        try {
-          const parsed = JSON.parse(s.categories);
-          if (Array.isArray(parsed)) categoriesList = parsed;
-          else if (typeof s.categories === 'string') categoriesList = s.categories.split(',').map(c => c.trim()).filter(Boolean);
-        } catch (e) {
-          if (typeof s.categories === 'string') {
-            categoriesList = s.categories.split(',').map(c => c.trim()).filter(Boolean);
-          }
-        }
-      }
-      return {
-        ...s,
-        categoriesList
-      };
-    });
+    const formatted = suppliers.map(formatSupplierResponse);
 
     return res.json({ success: true, data: formatted });
   } catch (error) {
@@ -82,7 +86,7 @@ export const getSuppliers = async (req, res) => {
 export const createSupplier = async (req, res) => {
   const { code, name, address, phone, email, notes, categories, umkmId } = req.body;
   try {
-    const normalizedCategories = normalizeCategories(categories);
+    const normalizedCategories = normalizeCategoryItems(categories);
     if (normalizedCategories.length === 0) {
       return res.status(400).json({
         success: false,
@@ -124,12 +128,10 @@ export const createSupplier = async (req, res) => {
       }
     });
 
-    let categoriesList = normalizedCategories;
-
     return res.status(201).json({ 
       success: true, 
       message: 'Supplier berhasil ditambahkan.', 
-      data: { ...supplier, categoriesList } 
+      data: formatSupplierResponse(supplier)
     });
   } catch (error) {
     console.error('createSupplier error:', error);
@@ -141,7 +143,7 @@ export const updateSupplier = async (req, res) => {
   const { id } = req.params;
   const { code, name, address, phone, email, notes, categories, umkmId } = req.body;
   try {
-    const normalizedCategories = normalizeCategories(categories);
+    const normalizedCategories = normalizeCategoryItems(categories);
     if (normalizedCategories.length === 0) {
       return res.status(400).json({
         success: false,
@@ -184,12 +186,10 @@ export const updateSupplier = async (req, res) => {
       data: updateData
     });
 
-    let categoriesList = normalizedCategories;
-
     return res.json({ 
       success: true, 
       message: 'Supplier berhasil diperbarui.', 
-      data: { ...updated, categoriesList } 
+      data: formatSupplierResponse(updated)
     });
   } catch (error) {
     console.error('updateSupplier error:', error);

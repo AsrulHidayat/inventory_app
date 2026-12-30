@@ -191,6 +191,14 @@ export default function MaterialsPage() {
     setIsModalOpen(true);
   };
 
+  const getSupplierCategoryDetail = (supId, categoryName) => {
+    const supObj = suppliers.find(s => Number(s.id) === Number(supId));
+    const details = supObj?.categoryDetails || [];
+    return details.find(
+      c => String(c.name || '').toLowerCase() === String(categoryName || '').toLowerCase()
+    ) || null;
+  };
+
   const handleSupplierChange = (newSupplierId) => {
     const supObj = suppliers.find(s => Number(s.id) === Number(newSupplierId));
     const supCats = supObj?.categoriesList || [];
@@ -200,10 +208,25 @@ export default function MaterialsPage() {
       if (supCats.length > 0 && !supCats.includes(prev.category)) {
         nextCategory = supCats[0];
       }
+      const matchedDetail = getSupplierCategoryDetail(newSupplierId, nextCategory);
       return {
         ...prev,
         supplierId: newSupplierId,
-        category: nextCategory
+        category: nextCategory,
+        unit: matchedDetail?.unit || prev.unit,
+        price: matchedDetail && matchedDetail.price > 0 ? matchedDetail.price : prev.price
+      };
+    });
+  };
+
+  const handleCategoryChange = (newCategory) => {
+    setFormData(prev => {
+      const matchedDetail = getSupplierCategoryDetail(prev.supplierId, newCategory);
+      return {
+        ...prev,
+        category: newCategory,
+        unit: matchedDetail?.unit || prev.unit,
+        price: matchedDetail && matchedDetail.price > 0 ? matchedDetail.price : prev.price
       };
     });
   };
@@ -312,7 +335,7 @@ export default function MaterialsPage() {
       m.category,
       `${m.currentStock} ${m.unit}`,
       `${m.minStock} ${m.unit}`,
-      `Rp ${m.price.toLocaleString('id-ID')}`,
+      `Rp ${(Number(m.price) || 0).toLocaleString('id-ID')}`,
       m.status,
     ]);
     doc.autoTable({
@@ -472,8 +495,11 @@ export default function MaterialsPage() {
                         {item.currentStock}
                       </span> / {item.minStock} {item.unit}
                     </td>
-                    <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300">
-                      Rp {item.price.toLocaleString('id-ID')}
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="font-bold text-slate-800 dark:text-slate-100">
+                        Rp {(Number(item.price) || 0).toLocaleString('id-ID')}
+                      </span>
+                      <span className="text-[11px] text-slate-400 ml-1">/ {item.unit}</span>
                     </td>
                     <td className="py-3 px-4 text-slate-500 truncate max-w-[150px]">{item.supplierName}</td>
                     <td className="py-3 px-4">
@@ -569,7 +595,7 @@ export default function MaterialsPage() {
                 <select
                   required
                   value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
                 >
                   {supplierCategories.map(cat => (
@@ -605,17 +631,30 @@ export default function MaterialsPage() {
           </div>
 
           <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Satuan</label>
-              <input
-                type="text"
-                required
-                value={formData.unit}
-                onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                placeholder="Kg / Liter / Pcs"
-                className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
-              />
-            </div>
+            {(() => {
+              const patentedDetail = getSupplierCategoryDetail(formData.supplierId, formData.category);
+              const isUnitPatented = Boolean(patentedDetail?.unit);
+              return (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Satuan {isUnitPatented && <span className="text-[10px] text-amber-600 font-bold">(Paten)</span>}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    readOnly={isUnitPatented}
+                    value={formData.unit}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    placeholder="Kg / Liter / Pcs"
+                    className={`w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-xl text-xs ${
+                      isUnitPatented
+                        ? 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-not-allowed font-semibold'
+                        : 'bg-slate-100 dark:bg-slate-900'
+                    }`}
+                  />
+                </div>
+              );
+            })()}
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Minimal Stok</label>
               <input
@@ -638,16 +677,35 @@ export default function MaterialsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Harga Satuan (Rp)</label>
-            <input
-              type="number"
-              required
-              value={formData.price}
-              onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
-            />
-          </div>
+          {(() => {
+            const patentedDetail = getSupplierCategoryDetail(formData.supplierId, formData.category);
+            const isPricePatented = Boolean(patentedDetail && patentedDetail.price > 0);
+            return (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Harga Satuan (Rp) {isPricePatented && <span className="text-[10px] text-amber-600 font-bold">(Paten dari Supplier)</span>}
+                  </label>
+                  <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                    Rp {(Number(formData.price) || 0).toLocaleString('id-ID')} / {formData.unit || 'Satuan'}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  readOnly={isPricePatented}
+                  value={formData.price}
+                  onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                  className={`w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold ${
+                    isPricePatented
+                      ? 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-not-allowed'
+                      : 'bg-slate-100 dark:bg-slate-900'
+                  }`}
+                />
+              </div>
+            );
+          })()}
 
           <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
             <button

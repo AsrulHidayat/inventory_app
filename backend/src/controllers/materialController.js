@@ -109,6 +109,41 @@ export const createMaterial = async (req, res) => {
 
   try {
     const targetUmkmId = umkmId ? Number(umkmId) : (req.user.umkmId || 1);
+    const targetSupplierId = supplierId ? Number(supplierId) : null;
+
+    // Jika sudah ada bahan baku dengan UMKM, supplier, dan kategori yang sama, gabungkan stoknya
+    if (targetSupplierId && category) {
+      const existingMaterial = await prisma.material.findFirst({
+        where: {
+          umkmId: targetUmkmId,
+          supplierId: targetSupplierId,
+          category: String(category).trim()
+        }
+      });
+
+      if (existingMaterial) {
+        const mergedMaterial = await prisma.material.update({
+          where: { id: existingMaterial.id },
+          data: {
+            currentStock: { increment: Number(currentStock) || 0 },
+            price: parseFloat(price) > 0 ? parseFloat(price) : existingMaterial.price
+          },
+          include: { supplier: true, umkm: true }
+        });
+
+        const stockInfo = getStockStatus(mergedMaterial.currentStock, mergedMaterial.minStock);
+        return res.status(200).json({
+          success: true,
+          message: `Stok digabungkan ke ${mergedMaterial.name} (${mergedMaterial.code}) karena kategori & supplier sama.`,
+          data: {
+            ...mergedMaterial,
+            status: stockInfo.status,
+            statusCode: stockInfo.code,
+            statusColor: stockInfo.color,
+          }
+        });
+      }
+    }
     
     // Auto generate kode jika tidak dikirim
     let materialCode = code;
@@ -126,7 +161,7 @@ export const createMaterial = async (req, res) => {
         minStock: Number(minStock) || 10,
         price: parseFloat(price) || 0,
         currentStock: Number(currentStock) || 0,
-        supplierId: supplierId ? Number(supplierId) : null,
+        supplierId: targetSupplierId,
         umkmId: targetUmkmId,
       },
       include: { supplier: true, umkm: true }

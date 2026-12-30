@@ -6,6 +6,22 @@ import { useAuth } from '../context/AuthContext';
 import Swal from 'sweetalert2';
 
 const CATEGORY_SUGGESTIONS = ['Tepung', 'Dairy & Lemak', 'Minyak & Bumbu', 'Isian & Toping', 'Kemasan & Packaging'];
+const UNIT_OPTIONS = ['Kg', 'Liter', 'Pcs', 'Bungkus', 'Kaleng', 'Sak', 'Dus', 'Gram', 'Botol', 'Pack'];
+
+const normalizeCategoryDetails = (sup) => {
+  if (Array.isArray(sup?.categoryDetails) && sup.categoryDetails.length > 0) {
+    return sup.categoryDetails.map(c => ({
+      name: String(c.name || '').trim(),
+      price: Number(c.price) || 0,
+      unit: c.unit || 'Kg'
+    })).filter(c => c.name);
+  }
+  return (sup?.categoriesList || []).map(c => ({
+    name: typeof c === 'string' ? c : String(c?.name || ''),
+    price: typeof c === 'object' ? (Number(c?.price) || 0) : 0,
+    unit: typeof c === 'object' ? (c?.unit || 'Kg') : 'Kg'
+  })).filter(c => c.name);
+};
 
 export default function SuppliersPage() {
   const { activeUmkmId } = useAuth();
@@ -15,6 +31,8 @@ export default function SuppliersPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
   const [newCatInput, setNewCatInput] = useState('');
+  const [newCatPrice, setNewCatPrice] = useState('');
+  const [newCatUnit, setNewCatUnit] = useState('Kg');
 
   const [formData, setFormData] = useState({
     code: '',
@@ -62,7 +80,7 @@ export default function SuppliersPage() {
         email: sup.email || '',
         address: sup.address || '',
         notes: sup.notes || '',
-        selectedCategories: sup.categoriesList || [],
+        selectedCategories: normalizeCategoryDetails(sup),
       });
     } else {
       setEditingSupplier(null);
@@ -77,34 +95,76 @@ export default function SuppliersPage() {
       });
     }
     setNewCatInput('');
+    setNewCatPrice('');
+    setNewCatUnit('Kg');
     setIsModalOpen(true);
   };
 
-  const toggleCategory = (cat) => {
-    setFormData(prev => {
-      const exists = prev.selectedCategories.includes(cat);
-      if (exists) {
-        return { ...prev, selectedCategories: prev.selectedCategories.filter(c => c !== cat) };
-      } else {
-        return { ...prev, selectedCategories: [...prev.selectedCategories, cat] };
-      }
-    });
+  const removeCategory = (catName) => {
+    setFormData(prev => ({
+      ...prev,
+      selectedCategories: prev.selectedCategories.filter(
+        c => c.name.toLowerCase() !== catName.toLowerCase()
+      )
+    }));
+  };
+
+  const handleCategoryFieldChange = (idx, field, value) => {
+    setFormData(prev => ({
+      ...prev,
+      selectedCategories: prev.selectedCategories.map((c, i) =>
+        i === idx
+          ? { ...c, [field]: field === 'price' ? Math.max(0, Number(value) || 0) : value }
+          : c
+      )
+    }));
   };
 
   const handleAddCustomCategoryTag = () => {
     if (!newCatInput.trim()) return;
     const catName = newCatInput.trim();
-    if (!formData.selectedCategories.includes(catName)) {
-      setFormData(prev => ({
+    const catPrice = Math.max(0, Number(newCatPrice) || 0);
+    const catUnit = newCatUnit || 'Kg';
+
+    setFormData(prev => {
+      const existsIdx = prev.selectedCategories.findIndex(
+        c => c.name.toLowerCase() === catName.toLowerCase()
+      );
+      if (existsIdx >= 0) {
+        const updated = [...prev.selectedCategories];
+        updated[existsIdx] = { name: catName, price: catPrice, unit: catUnit };
+        return { ...prev, selectedCategories: updated };
+      }
+      return {
         ...prev,
-        selectedCategories: [...prev.selectedCategories, catName]
-      }));
-    }
+        selectedCategories: [...prev.selectedCategories, { name: catName, price: catPrice, unit: catUnit }]
+      };
+    });
     setNewCatInput('');
+    setNewCatPrice('');
+    setNewCatUnit('Kg');
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
+    let categoriesToSave = [...formData.selectedCategories];
+    if (newCatInput.trim()) {
+      const catName = newCatInput.trim();
+      const exists = categoriesToSave.some(c => c.name.toLowerCase() === catName.toLowerCase());
+      if (!exists) {
+        categoriesToSave.push({
+          name: catName,
+          price: Math.max(0, Number(newCatPrice) || 0),
+          unit: newCatUnit || 'Kg'
+        });
+      }
+    }
+
+    if (categoriesToSave.length === 0) {
+      Swal.fire('Perhatian', 'Tambahkan minimal 1 kategori beserta harga dan satuannya.', 'warning');
+      return;
+    }
+
     try {
       const payload = {
         code: formData.code,
@@ -113,7 +173,7 @@ export default function SuppliersPage() {
         email: formData.email,
         address: formData.address,
         notes: formData.notes,
-        categories: formData.selectedCategories,
+        categories: categoriesToSave,
         umkmId: activeUmkmId
       };
 
@@ -195,7 +255,7 @@ export default function SuppliersPage() {
       {/* Grid Supplier Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredSuppliers.map((s) => {
-          const cats = s.categoriesList || [];
+          const cats = normalizeCategoryDetails(s);
 
           return (
             <div key={s.id} className="glass-card p-5 space-y-3 flex flex-col justify-between">
@@ -223,11 +283,13 @@ export default function SuppliersPage() {
                 <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{s.name}</h3>
 
                 {/* Categories Badges */}
-                <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   {cats.length > 0 ? (
                     cats.map(c => (
-                      <span key={c} className="px-2 py-0.5 rounded-md bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold border border-amber-500/20">
-                        {c}
+                      <span key={c.name} className="px-2 py-0.5 rounded-md bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold border border-amber-500/20">
+                        {c.name}
+                        {c.price > 0 && ` • Rp ${Number(c.price).toLocaleString('id-ID')}/${c.unit}`}
+                        {c.price === 0 && c.unit ? ` (${c.unit})` : ''}
                       </span>
                     ))
                   ) : (
@@ -292,59 +354,120 @@ export default function SuppliersPage() {
             </div>
           </div>
 
-          {/* Kategori Bahan Baku Yang Disediakan */}
+          {/* Kategori Bahan Baku, Harga Paten & Satuan */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Kategori Yang Disediakan
+              Kategori, Harga & Satuan Paten
             </label>
             <div className="p-3 bg-slate-100 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
-              {/* Selected Categories Tags */}
-              <div className="flex flex-wrap items-center gap-1.5 min-h-[28px]">
+              {/* Selected Categories List with Fixed Price & Unit */}
+              <div className="space-y-2 min-h-[28px]">
                 {formData.selectedCategories.length === 0 ? (
-                  <span className="text-xs text-slate-400 italic">Belum ada kategori yang ditambahkan.</span>
+                  <span className="text-xs text-slate-400 italic block">Belum ada kategori yang ditambahkan.</span>
                 ) : (
-                  formData.selectedCategories.map(cat => (
-                    <span
-                      key={cat}
-                      className="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                  formData.selectedCategories.map((cat, idx) => (
+                    <div
+                      key={cat.name}
+                      className="grid grid-cols-12 gap-2 items-center p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
                     >
-                      {cat}
-                      <button
-                        type="button"
-                        onClick={() => toggleCategory(cat)}
-                        className="hover:bg-amber-600 rounded-full p-0.5 transition-colors cursor-pointer"
-                        title="Hapus Kategori"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
+                      <div className="col-span-5">
+                        <span className="text-xs font-bold text-amber-600 dark:text-amber-400 block truncate">
+                          {cat.name}
+                        </span>
+                      </div>
+                      <div className="col-span-4">
+                        <div className="relative">
+                          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-semibold">Rp</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={cat.price}
+                            onChange={(e) => handleCategoryFieldChange(idx, 'price', e.target.value)}
+                            className="w-full pl-6 pr-2 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-xs font-bold"
+                            placeholder="Harga"
+                          />
+                        </div>
+                      </div>
+                      <div className="col-span-2">
+                        <select
+                          value={cat.unit || 'Kg'}
+                          onChange={(e) => handleCategoryFieldChange(idx, 'unit', e.target.value)}
+                          className="w-full px-1.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-xs font-semibold"
+                        >
+                          {UNIT_OPTIONS.map(u => (
+                            <option key={u} value={u}>{u}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => removeCategory(cat.name)}
+                          className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors cursor-pointer"
+                          title="Hapus Kategori"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   ))
                 )}
               </div>
 
-              {/* Add Custom Category Input */}
-              <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <input
-                  type="text"
-                  required={formData.selectedCategories.length === 0}
-                  value={newCatInput}
-                  onChange={(e) => setNewCatInput(e.target.value)}
-                  placeholder="Ketik nama kategori (contoh: Tepung, Kemasan)..."
-                  className="flex-1 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs focus:border-amber-500 focus:outline-none"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddCustomCategoryTag();
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCustomCategoryTag}
-                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold cursor-pointer"
-                >
-                  + Tambah
-                </button>
+              {/* Add Custom Category Input with Price & Unit */}
+              <div className="grid grid-cols-12 gap-2 items-center pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="col-span-5">
+                  <input
+                    type="text"
+                    list="supplier-category-suggestions"
+                    required={formData.selectedCategories.length === 0}
+                    value={newCatInput}
+                    onChange={(e) => setNewCatInput(e.target.value)}
+                    placeholder="Kategori (mis: Tepung)"
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs focus:border-amber-500 focus:outline-none"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomCategoryTag();
+                      }
+                    }}
+                  />
+                  <datalist id="supplier-category-suggestions">
+                    {CATEGORY_SUGGESTIONS.map(cat => (
+                      <option key={cat} value={cat} />
+                    ))}
+                  </datalist>
+                </div>
+                <div className="col-span-3">
+                  <input
+                    type="number"
+                    min="0"
+                    value={newCatPrice}
+                    onChange={(e) => setNewCatPrice(e.target.value)}
+                    placeholder="Harga (Rp)"
+                    className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <select
+                    value={newCatUnit}
+                    onChange={(e) => setNewCatUnit(e.target.value)}
+                    className="w-full px-1.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold"
+                  >
+                    {UNIT_OPTIONS.map(u => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <button
+                    type="button"
+                    onClick={handleAddCustomCategoryTag}
+                    className="w-full px-2 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold cursor-pointer"
+                  >
+                    + Tambah
+                  </button>
+                </div>
               </div>
             </div>
           </div>
